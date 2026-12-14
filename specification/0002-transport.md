@@ -14,7 +14,7 @@ Only these fields are public. Exclude group names, accounts, counts, activity an
 
 Repeat discovery when reconnecting. A changed server ID requires explicit enrollment before sending any saved credentials or resuming cached work. Changing origins also requires explicit enrollment. Keys and certificates may rotate without changing the server ID.
 
-The extension list is empty in this draft. Ignore unknown advertisements. Use an extension only when the server advertises it and the client explicitly requests it. The discovery response cannot relax local transport policy.
+A core-only server returns an empty list. A server offering both optional extensions advertises `["attachments-1","wait-1"]`. Ignore unknown advertisements. Use an extension only when the server advertises it and the client explicitly requests it. The discovery response cannot relax local transport policy.
 
 **Design note.** A future `/.well-known/nntp3` entry would support general discovery. This proposal uses `/nntp3` while the name remains a candidate. [RFC 8615, section 3](https://www.rfc-editor.org/rfc/rfc8615.html#section-3) requires registration for a well-known URI.
 
@@ -22,7 +22,7 @@ The extension list is empty in this draft. Ignore unknown advertisements. Use an
 
 - Support HTTP/1.1 at minimum. Other HTTP versions carry the same operations. Paths are case-sensitive, with no trailing slash or query string. Substitute IDs directly for fields like `{g}`.
 - Except for discovery and [creating an account by invitation](0003-groups.md#join), send `Authorization: Bearer TOKEN` with every request. Use the [Bearer header syntax](https://www.rfc-editor.org/rfc/rfc6750.html#section-2.1). Never use cookies, URLs or a cursor as credentials.
-- Use `Content-Type: application/json` and [UTF-8 JSON](https://www.rfc-editor.org/rfc/rfc8259.html) objects for all bodies. GET and DELETE have no request body. A `204` has no response body. Include `Cache-Control: no-store` on responses, including errors. Keep intentional offline copies in the appropriate account's private application storage.
+- Except for [explicit binary transfers](0007-attachments.md), use `Content-Type: application/json` and [UTF-8 JSON](https://www.rfc-editor.org/rfc/rfc8259.html) objects for all bodies. GET and DELETE have no request body. A `204` has no response body. Include `Cache-Control: no-store` on responses, including errors. Keep intentional offline copies in the appropriate account's private application storage.
 - Field names are case-sensitive. All listed fields are required unless marked optional. Reject duplicate keys, invalid Unicode, wrong types and unrecognized request fields. Clients ignore extra response fields. Stop processing a response with missing or malformed required data. Leave the saved cursor untouched.
 - Measure text in UTF-8 bytes after JSON decoding. Preserve exact text. Timestamps use UTC to the second, like `2026-12-13T18:00:00Z`. A session or invitation expires when the server clock reaches its `expires` value. Order changes using cursors, never by comparing clocks.
 - Request bodies may contain up to 512 KiB of JSON. Individual field limits still apply. Clients must be able to send and receive the maximum defined article using compact UTF-8 JSON. No request depends on a previous HTTP connection.

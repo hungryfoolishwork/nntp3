@@ -33,6 +33,8 @@ Fetching a body leaves it unread. Use `PUT /groups/{g}/articles/{id}/read` to ch
 | [0004 · Articles and threads](specification/0004-articles.md) | How do I publish a reply exactly once after a lost response? |
 | [0005 · Synchronization](specification/0005-synchronization.md) | How do multiple devices catch up without losing changes? |
 | [0006 · Security](specification/0006-security.md) | What is protected, and how can we migrate to post-quantum cryptography? |
+| [0007 · Attachments](specification/0007-attachments.md) | How can I share a file with a private group? |
+| [0008 · Live updates](specification/0008-live-updates.md) | How does an open reader notice a new reply without a refresh? |
 
 [Conformance cases](conformance/README.md) describe the behavior two implementations should be able to demonstrate together. Check the worked exchange locally with `python3 conformance/check.py` from this directory. The check uses only the standard library and makes no network requests.
 
@@ -44,4 +46,4 @@ The baseline requires TLS 1.3 or later. Operators can additionally require hybri
 
 The first milestone is a private, invitation-only group. A server can implement the entire draft on an isolated network. An implementation can store articles however it likes. No public directory, DNS-based identity provider, email account, push service or peer is required.
 
-The next design questions are how to enroll another device without an administrator, how to retain and remove old articles, and how to authorize attachments. Search, Markdown, subscriptions, live events, moderation, signatures and selective federation are candidates for separate extensions. Draft 0.1 assigns them no wire behavior.
+Two optional extensions cover file transfers and live updates. A core-only implementation remains interoperable without either. Next design questions include device enrollment without an administrator, article retention, search, subscriptions, moderation, signatures and selective federation.

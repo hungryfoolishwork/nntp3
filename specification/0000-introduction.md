@@ -25,6 +25,8 @@ Draft 0.1 defines the client-to-server exchange. It retains groups, articles, re
 
 Chapters 0001–0005 and the baseline and conditional requirements in [0006](0006-security.md) define the protocol. “Must” denotes a requirement, “should” a recommendation and “may” a choice. Examples, rationale, migration plans and test cases explain those rules. If an example disagrees with a rule, correct the example.
 
+[Attachments](0007-attachments.md) and [live updates](0008-live-updates.md) are optional. Their rules apply when advertised and used.
+
 A core server implements every core operation. A client implements the operations it uses and follows their rules, including privacy and error handling. A reader can omit administration. Neither side can require a private extension for a core operation.
 
 A change that makes a valid exchange ambiguous or incompatible needs a new advertised version. For each proposed change, show a successful exchange, one failure and what a client that lacks the change observes.

@@ -24,7 +24,7 @@
 | Cursor | An opaque position in a membership's synchronization history. It conveys no authority. |
 | Change | A summary to insert or replace in the reader's local view. The same article can appear again as its read flag changes. |
 
-A **subscription** would express interest in a group or thread. Membership determines access regardless of that preference. An **attachment** would carry bytes referenced by an article. An **event** would tell a client to synchronize. A **peer** would exchange selected articles with another server. These terms describe future work.
+A **subscription** would express interest in a group or thread. Membership determines access regardless of that preference. An [attachment](0007-attachments.md) carries bytes referenced by an article. A [live update](0008-live-updates.md) tells a client to synchronize. A future **peer** would exchange selected articles with another server.
 
 ## Identity rules
 

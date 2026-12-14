@@ -10,6 +10,16 @@ python3 conformance/check.py -v
 
 The checker reads the [worked exchange](../examples/private-group.md) directly. It parses the HTTP examples and JSON blocks, follows the issued IDs and cursors, reconstructs the thread and checks Ada's unread list. It checks the duplicate reply and both devices' results after revocation. A passing result establishes consistency of this example only. It makes no network requests and tests no TLS stack.
 
+## Exercise a live server
+
+[live.py](live.py) is a small independent Python 3 client. Point it only at a **disposable** Draft 0.1 installation. It creates groups, a guest account, memberships and articles that remain on the server. Pass the operator's token on stdin. The certificate must be trusted for the supplied origin.
+
+```sh
+python3 conformance/live.py https://127.0.0.1:8443 --ca cert.pem < owner-token
+```
+
+It checks discovery, access boundaries, invitation reuse, article identity, nested replies, pagination, read privacy, membership withdrawal and logout. When advertised, it also exercises the wait and attachment endpoints before and after removal. It needs no server code or access to the board’s storage. A passing run covers this scenario only.
+
 ## Try hybrid TLS locally
 
 This optional experiment tests the [hybrid transport policy](../specification/0006-security.md#optional-policy-for-hybrid-key-agreement) with two TLS libraries. From the same directory, run
@@ -71,6 +81,19 @@ Use two active devices, one queued article and a cached page. Keep a second memb
 | R2 | Race a post against removal. | Either the post committed under the valid grant before removal, or it failed. No commit under the revoked grant is possible. |
 | R3 | Deliver an old response to the client after it learned of removal. | The view stays empty. No stale response revives the cache or triggers a queued write. |
 | R4 | Disconnect before the new group list finishes. | The client retains the last complete view. A partial response cannot prove loss of membership. |
+
+### Optional extensions
+
+Run these only for extensions present in discovery. Repeat the reader tests with a server offering neither. Ordinary reading and posting must still work.
+
+| ID | Exercise | Expected result |
+| --- | --- | --- |
+| F1 | Upload the wrong bytes, then the correct bytes twice. Try publishing the hash as another writer. | Digest mismatch fails. Both correct uploads return `204`. The other writer gets `409 upload_required`. |
+| F2 | Fetch a referenced file, try the same hash under an unrelated article, remove the membership and retry the original URL. | Only the first request succeeds. Later requests return `404`. |
+| F3 | Return corrupted bytes or a different length. Try saving over an existing path. | No unverified file is published. Existing files are untouched. |
+| W1 | Post between completing sync and starting a wait. | Wait returns `changed:true` immediately. Synchronization delivers the article once. |
+| W2 | Change another reader's flags, then withdraw the waiting membership. | No positive update for another reader's activity. The held request ends with `404`. |
+| W3 | Disconnect a waiting client. Publish while it is away and reconnect. | After identity and membership checks the client resumes sync without marking anything read. |
 
 ### Transport and key rotation
 
