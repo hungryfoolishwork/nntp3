@@ -1,4 +1,4 @@
-# 0001 · Terminology
+# Data model
 
 ## Who participates
 
@@ -24,12 +24,20 @@
 | Cursor | An opaque position in a membership's synchronization history. It conveys no authority. |
 | Change | A summary to insert or replace in the reader's local view. The same article can appear again as its read flag changes. |
 
-A **subscription** would express interest in a group or thread. Membership determines access regardless of that preference. An [attachment](0007-attachments.md) carries bytes referenced by an article. A [live update](0008-live-updates.md) tells a client to synchronize. A [peer](0009-federation.md) exchanges selected articles with another server under a separate grant. In a signed record, `origin` is the signing server's stable ID, independent of its HTTPS address.
+## Articles and reader views
+
+An `article` contains the immutable publication. A `reader` object contains the requesting membership's private state, currently just `read`. Retrieval returns these objects side by side. Each sync change has the same shape with `body` omitted from `article`. A read update replaces the personal state without creating another article. The [peer protocol](federation/README.md) uses only publication data and a group-specific author alias.
+
+Use `id` for an object's own identifier. In compound field names the suffix is uppercase `ID`. For example, the group view's `id` identifies the group and `membershipID` identifies the reader's current grant. An article's `parentID` identifies its direct parent and `threadID` identifies its root.
+
+## Optional features
+
+A **subscription** would express interest in a group or thread. Membership determines access regardless of that preference. An [attachment](extensions/attachments.md) carries bytes referenced by an article. [Long polling](extensions/long-polling.md) lets a sync request wait for a change. A [peer](federation/README.md) exchanges selected articles with another server under a separate grant. In a signed record, `originServerID` is the signing server's stable ID, independent of its HTTPS address.
 
 ## Identity rules
 
 - The server generates server, account, group and membership IDs. Each is a case-sensitive string of 1–64 ASCII letters, digits, underscores or hyphens. Use random, collision-resistant values. IDs are immutable and must never be reassigned. Avoid exposing counters that reveal other groups' activity.
-- Clients generate [article IDs](0004-articles.md) independently. Treat every ID as data. Knowing an ID grants no access.
+- Clients generate [article IDs](reader/articles.md) independently. Treat every ID as data. Knowing an ID grants no access.
 - Keep server identity separate from the address, certificate, public key and display name. Preserve IDs during key rotation, restore and relocation. A separately operated copy must receive a new server ID.
-- Keep private client state under the server ID and account ID. Within that scope, associate cached articles and cursors with the group and membership IDs. Bind credentials separately to the trusted HTTPS origin. A matching public ID alone cannot authorize a move.
+- Keep private client state under the server ID and account ID. Within that scope, associate cached articles and cursors with the group and membership IDs. Bind credentials separately to the enrolled endpoint, including the discovery URL and selected HTTPS base path. A matching public ID alone cannot authorize a move.
 - An account is represented by `{"id":"u2","name":"Ada"}`. Display names may repeat. Show the account ID when ambiguity matters. Only the authenticated account ID establishes local authorship.

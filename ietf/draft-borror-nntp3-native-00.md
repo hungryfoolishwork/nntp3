@@ -1,6 +1,6 @@
 %%%
-title = "A Native TLS Transport for NNTP 3.0 Readers"
-abbrev = "NNTP 3.0 Native Transport"
+title = "A Line Protocol over TLS for NNTP 3.0 Readers"
+abbrev = "NNTP 3.0 Line Protocol"
 ipr = "trust200902"
 date = 2026-12-14T00:00:00Z
 area = "Applications and Real-Time"
@@ -44,10 +44,10 @@ The server must honor a membership withdrawal immediately on both
 connections, including one opened before the withdrawal.
 
 This document specifies an optional reader transport for wire version
-0.1 of [@!I-D.borror-nntp3#00], called the core. It defines a separate
+0.2 of [@!I-D.borror-nntp3#01], called the core. It defines a separate
 listener with its own framing and authentication exchange. The core
 HTTPS service remains required and unchanged. Core clients ignore
-this additional listener. The native interface is independently
+this additional listener. The line protocol is independently
 provisioned. No discovery field, port assignment or change to a
 core server is needed to continue using HTTPS alone.
 
@@ -72,7 +72,7 @@ for transport, framing, size limits and presentation of credentials
 specified here, each mapping inherits its core operation's inputs,
 validation, permissions, result fields, error pairs, atomicity,
 retry behavior and effects on reader state. HTTP headers, URIs and
-status lines are absent from the native wire format.
+status lines are absent from the line protocol.
 
 # Connection and session {#session}
 
@@ -101,16 +101,17 @@ After the handshake, the server sends the exact greeting below.
 200 NNTP3 ready
 ~~~
 
-The first client command is `HELLO 0.1`. The success response is
-200 with the core discovery object. It includes `0.1` in `versions`
-and lists only extensions usable on this connection. For example,
+The first client command is `HELLO 0.2`. The success response is
+200 with `serverID` and a `versions` map. Require the `0.2` entry
+and its `extensions` array. Omit the HTTPS `basePath`. Advertise
+only extensions usable on this connection. For example,
 a server supporting live updates can reply as follows.
 
 ~~~
-200 {"server":"s1","versions":["0.1"],"extensions":["wait-1"]}
+200 {"serverID":"s","versions":{"0.2":{"extensions":[]}}}
 ~~~
 
-A server can instead advertise an empty array. No group, account or
+An empty array advertises a core-only listener. No group, account or
 activity information is exposed. A missing or incorrect greeting, unsupported version,
 invalid discovery object or unexpected server ID requires the client
 to stop before sending a token, invitation, cursor or publication.
@@ -133,11 +134,11 @@ check during a wait. An open connection cannot prolong a grant.
 A second AUTH while authenticated is a protocol error.
 
 `JOIN object` can be sent anonymously to redeem an invitation for a
-new account. The 201 response contains the core account, token and
-expiration. The connection remains anonymous until AUTH succeeds.
+new account. The 201 response contains `account`, the activated
+`group`, `token` and `expires`. The connection remains anonymous until AUTH succeeds.
 When authenticated, JOIN operates on the current account and returns
-200 on success. A failed authentication **MUST NOT** be retried as an
-anonymous join. Except for HELLO, anonymous JOIN and QUIT, operations
+200 with the account and activated group on success. A failed
+authentication **MUST NOT** be retried as an anonymous join. Except for HELLO, anonymous JOIN and QUIT, operations
 other than AUTH require a current session.
 
 `LOGOUT` revokes the session on every transport, returns 204 and
@@ -222,9 +223,8 @@ for the issuing server.
 | SYNC g object | Request a page | 200 |
 | ARTICLE g id | Retrieve a full article | 200 |
 | POST g id object | Publish or retry | 201 or 200 |
-| READ g id true | Mark read | 204 |
-| READ g id false | Mark unread | 204 |
-| WAIT g cursor | Wait for changes | 200 |
+| READ g m id true | Mark read | 204 |
+| READ g m id false | Mark unread | 204 |
 
 `SYNC g` is shorthand for `SYNC g {}`. To continue with a smaller
 page use, for example, `SYNC g7 {"since":"C1","limit":2}`.
@@ -235,8 +235,8 @@ endpoint must verify the same identities and current grant before
 resuming saved work.
 
 POST maps to the core idempotent article PUT. The client chooses
-the article ID before sending any bytes. Supply either `subject`
-and `body` for a root, or `parent` and `body` for a reply. Include
+the article ID before sending any bytes. Include `membershipID`. Supply either `subject`
+and `body` for a root, or `parentID` and `body` for a reply. Include
 any negotiated file descriptors. Save the ID and complete submission
 before sending. A retry after an uncertain outcome, including one
 through the other endpoint, produces no second article. A conflicting
@@ -244,20 +244,23 @@ reuse of the ID returns 409 `conflict`. ARTICLE leaves the caller's
 read flag unchanged. READ supplies a literal lowercase JSON boolean
 as its last argument.
 
-Use WAIT only if HELLO advertised `wait-1`. Its sole query field
-is `since` with the supplied cursor. It returns the core `changed`
-boolean in an object. WAIT never advances a position. If the
-connection drops, discover, authenticate and synchronize again
-from the last committed position. Reconcile membership changes
-before applying results.
+For READ and UPLOAD, `m` is the caller's intended membership ID.
+Check it under the same rules as `membershipID` on POST. After
+readmission, a stale write yields 409 `membership_changed`.
+
+If HELLO advertised `sync-wait-1`, a reader can send
+`SYNC g7 {"since":"C1","wait":15}`. Use the ordinary SYNC result
+and cursor rules, including on a quiet timeout. If the connection
+drops, discover, authenticate and synchronize again from the last
+committed position. Reconcile memberships before applying results.
 
 ## Attachments {#attachments}
 
-Use the following commands only when HELLO advertises `attachments-1`.
+Use the following commands only when HELLO advertises `attachments-2`.
 
 | Command | Core operation | Success |
 |---|---|---|
-| UPLOAD g hash n | Stage one file | 204 |
+| UPLOAD g m hash n | Stage one file | 204 |
 | DOWNLOAD g id hash | Fetch one attached file | 200 |
 
 Represent `n` as the shortest unsigned decimal spelling of an integer
@@ -302,7 +305,7 @@ without explicit author approval.
 
 # Security Considerations
 
-Use dedicated native and HTTPS listeners. Do not infer protocols by
+Use dedicated line protocol and HTTPS listeners. Do not infer protocols by
 inspecting the first bytes of untrusted traffic. Apply the same
 credential attempt limits and authorization to both. Check the
 complete command grammar and all variable arguments before building
@@ -338,15 +341,14 @@ The experiment compares two clients against a single board. Publish
 on one transport and retry on the other. Check for a single creation,
 identical thread relationships, resumable cursors and private flags.
 Test a file containing apparent commands, interrupt an upload, revoke
-access during WAIT and reconnect with an old cursor. Repeat with no
+access during a waiting SYNC and reconnect with an old cursor. Repeat with no
 extensions advertised and with a stricter TLS policy. Measure setup
 cost, bytes exchanged and recovery after interruptions.
 
 Following [@RFC7942], this paragraph can be removed before publication.
-The HEAT server and command-line reader implement both transports.
-An independent Python test client exercised publication, retry,
-synchronization, attachments and read flags on the same board.
-Interoperability with another native server remains untested.
+The earlier 0.1 experiment used the HEAT server and command-line
+reader. The updated Python test client targets 0.2. Interoperability
+with an independent server for this revision remains untested.
 
 {backmatter}
 
@@ -358,12 +360,12 @@ no optional operations.
 
 ~~~
 S: 200 NNTP3 ready
-C: HELLO 0.1
-S: 200 {"server":"s1","versions":["0.1"],"extensions":[]}
+C: HELLO 0.2
+S: 200 {"serverID":"s1","versions":{"0.2":{"extensions":[]}}}
 C: AUTH TOKEN
 S: 200 {"account":{"id":"u1","name":"Ada"},"canCreateGroups":true}
 C: SYNC g7
-S: 200 {"changes":[],"state":"C1","more":false}
+S: 200 {"changes":[],"cursor":"C1","more":false}
 C: SYNC g8
 S: 404 {"error":"not_found"}
 C: QUIT

@@ -1,5 +1,6 @@
 """Check the worked conversations in Markdown. No server or network required."""
 
+import argparse
 import hashlib
 import json
 import re
@@ -8,23 +9,48 @@ from datetime import datetime
 from pathlib import Path
 from uuid import UUID
 
+if __package__:
+    from .live import capabilities, decode, discovery_url
+else:
+    from live import capabilities, decode, discovery_url
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def unique_object(pairs):
-    result = dict(pairs)
-    if len(result) != len(pairs):
-        raise ValueError("duplicate JSON key")
-    return result
-
-
-def decode(body):
-    return json.loads(body, object_pairs_hook=unique_object)
-
-
 class DraftExamples(unittest.TestCase):
+    def test_discovery(self):
+        self.assertEqual(discovery_url("https://board.example/garden/discovery").path, "/garden/discovery")
+        for url in ("http://board.example/d", "https://user@board.example/d",
+                    "https://board.example/d?secret", "https://board.example/d#part"):
+            with self.subTest(url=url), self.assertRaises(argparse.ArgumentTypeError):
+                discovery_url(url)
+
+        with self.assertRaises(ValueError):
+            decode('{"versions":{"0.2":{},"0.2":{}}}')
+        chapter = (ROOT / "specification/migration.md").read_text()
+        doc = decode(re.search(r"```json\n(.*?)\n```", chapter, re.S)[1])
+        doc["versions"]["future"] = {"basePath": "/other", "extensions": ["future-only"]}
+        self.assertEqual(capabilities(doc), {"basePath": "/garden/api/0.2", "extensions": ["sync-wait-1"]})
+        for path in ("", "//other", "https://other/api", "/a/../b", "/a%2fb", "/api/", "/a?b", "/a#b"):
+            doc["versions"]["0.2"]["basePath"] = path
+            with self.subTest(path=path), self.assertRaises(AssertionError):
+                capabilities(doc)
+        del doc["versions"]["0.2"]
+        with self.assertRaises(AssertionError):
+            capabilities(doc)
+
+    def test_long_poll_timeout(self):
+        chapter = (ROOT / "specification/extensions/long-polling.md").read_text()
+        request, response = re.search(r"```http\n(.*?)\n```", chapter, re.S)[1].split("\n\nHTTP/1.1 ")
+        self.assertEqual(request.splitlines()[0], "POST /nntp3/0.2/groups/g7/sync HTTP/1.1")
+        query = decode(request.split("\n\n")[1])
+        self.assertEqual(query["wait"], 15)
+        self.assertTrue(response.startswith("200 OK\n"))
+        self.assertEqual(decode(response.split("\n\n")[1]),
+                         {"changes": [], "cursor": query["since"], "more": False})
+
     def test_json_blocks(self):
-        for chapter in sorted((ROOT / "specification").glob("*.md")):
+        for chapter in sorted((ROOT / "specification").rglob("*.md")):
             for body in re.findall(r"```json\n(.*?)\n```", chapter.read_text(encoding="utf-8"), re.S):
                 with self.subTest(chapter=chapter.name, body=body):
                     self.assertIsInstance(decode(body), dict)
@@ -34,38 +60,46 @@ class DraftExamples(unittest.TestCase):
         first, again = re.findall(r"```text\n(.*?)\n```", example, re.S)
         opening, recovery = first.splitlines(), again.splitlines()
         self.assertEqual(opening[:5], recovery[:5])
-        self.assertEqual(opening[:2], ["< 200 NNTP3 ready", "> HELLO 0.1"])
-        self.assertIn("0.1", decode(opening[2][6:])["versions"])
+        self.assertEqual(opening[:2], ["< 200 NNTP3 ready", "> HELLO 0.2"])
+        hello = decode(opening[2][6:])
+        self.assertEqual(capabilities(hello, line=True)["extensions"], ["sync-wait-1"])
         self.assertEqual(recovery[-2:], ["> QUIT", "< 205 Goodbye"])
         for line in opening + recovery:
             if line.startswith("< ") and "{" in line:
                 self.assertIsInstance(decode(line[6:]), dict)
         _, verb, group, aid, post = opening[-1].split(" ", 4)
         self.assertEqual(verb, "POST")
+        [grant] = decode(opening[6][6:])["groups"]
+        self.assertEqual((group, decode(post)["membershipID"]), (grant["id"], grant["membershipID"]))
         self.assertEqual(UUID(aid).version, 4)
         request, reply = re.search(r"```http\n(.*?)\n```", example, re.S)[1].split("\n\nHTTP/1.1 ")
         self.assertEqual(request.splitlines()[0],
-                         f"PUT /nntp3/0.1/groups/{group}/articles/{aid} HTTP/1.1")
+                         f"PUT /nntp3/0.2/groups/{group}/articles/{aid} HTTP/1.1")
         self.assertEqual(decode(request.split("\n\n")[1]), decode(post))
         self.assertTrue(reply.startswith("200 OK\n"))
         self.assertEqual(decode(reply.split("\n\n")[1]), {"id": aid})
         resume, page, changed, error, poll, quiet = recovery[5:-2]
         before, after = decode(opening[-2][6:]), decode(page[6:])
         self.assertEqual(resume, f'> SYNC {group} ' + json.dumps(
-            {"since": before["state"]}, separators=(",", ":")))
-        self.assertEqual([item["id"] for item in after["changes"]], [aid])
-        self.assertEqual(after["changes"][0]["subject"], decode(post)["subject"])
+            {"since": before["cursor"]}, separators=(",", ":")))
+        self.assertEqual([item["article"]["id"] for item in after["changes"]], [aid])
+        self.assertEqual(after["changes"][0]["article"]["subject"], decode(post)["subject"])
+        self.assertEqual(after["changes"][0]["reader"], {"read": True})
         self.assertTrue(changed.startswith(f"> POST {group} {aid} "))
         self.assertNotEqual(decode(changed.split(" ", 4)[4]), decode(post))
         self.assertEqual(error, '< 409 {"error":"conflict"}')
-        self.assertEqual(decode(poll.split(" ", 3)[3]), {"since": after["state"]})
+        self.assertEqual(decode(poll.split(" ", 3)[3]), {"since": after["cursor"], "wait": 1})
         self.assertEqual(decode(quiet[6:]), dict(after, changes=[]))
 
     def test_federation(self):
         fixture = decode((ROOT / "conformance/testdata/federation.json").read_text())
-        draft = (ROOT / "ietf/draft-borror-nntp3-federation-00.md").read_text()
+        draft = (ROOT / "ietf/draft-borror-nntp3-federation-01.md").read_text()
         example = (ROOT / "examples/federation.md").read_text()
         record = fixture["envelope"]["record"]
+        self.assertEqual(set(record), {"format", "alg", "keyID", "originServerID", "sharedGroupID",
+                                       "distribution", "audience", "article", "parentHash"})
+        self.assertEqual(set(record["article"]), {"id", "threadID", "parentID", "publishedAt",
+                                                  "subject", "author", "body"})
         self.assertIn(record, [decode(b) for b in re.findall(r"~~~json\n(.*?)\n~~~", draft, re.S)])
         # For this vector the keys are ASCII and there are no numeric fields.
         canonical = json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
@@ -86,24 +120,25 @@ class DraftExamples(unittest.TestCase):
 
         blocks = re.findall(r"```http\n(.*?)\n```", example, re.S)
         self.assertEqual(len(blocks), 3)
-        common = {"protocol": record["format"], "community": record["community"]}
-        chapter = (ROOT / "specification/0009-federation.md").read_text()
+        common = {"protocol": record["format"], "sharedGroupID": record["sharedGroupID"]}
+        chapter = (ROOT / "specification/federation/README.md").read_text()
         private = decode(re.search(r"```json\n(.*?)\n```", chapter, re.S)[1])
+        self.assertIn("membershipID", private)
         self.assertEqual(private["audience"], ["alpha", "bravo"])
-        self.assertEqual(private["distribution"], "federated-private")
-        self.assertNotEqual(private["community"], common["community"])
+        self.assertEqual(private["distribution"], "restricted")
+        self.assertNotEqual(private["sharedGroupID"], common["sharedGroupID"])
         for n, block in enumerate(blocks):
             request, response = block.split("\n\nHTTP/1.1 ", 1)
             sent = message(request, "POST /pull HTTP/1.1")
             if n == 2:
-                self.assertEqual(sent, {**common, "community": private["community"], "since": "B1"})
+                self.assertEqual(sent, {**common, "sharedGroupID": private["sharedGroupID"], "since": "B1"})
                 self.assertEqual(message("HTTP/1.1 " + response, "HTTP/1.1 404 Not Found"),
                                  {"error": "not_found"})
             else:
                 self.assertEqual(sent, {**common, **({"limit": 1} if n == 0 else {"since": "B1"})})
                 self.assertEqual(message("HTTP/1.1 " + response, "HTTP/1.1 200 OK"),
                                  {**common, "records": [fixture["envelope"]] if n == 0 else [],
-                                  "state": "B1", "more": False})
+                                  "cursor": "B1", "more": False})
 
     def exchange(self, method, path, token, status, body=None):
         self.assertTrue(self.blocks, f"missing {method} {path}")
@@ -128,10 +163,12 @@ class DraftExamples(unittest.TestCase):
         self.blocks = re.findall(r"```http\n(.*?)\n```", example, re.S)
         count = len(self.blocks)
         call = self.exchange
-        server = call("GET", "/nntp3", None, 200)
-        self.assertEqual(set(server), {"server", "versions", "extensions"})
-        self.assertIn("0.1", server["versions"])
-        api = "/nntp3/0.1"
+        server = call("GET", "/nntp3/discovery", None, 200)
+        self.assertEqual(set(server), {"serverID", "versions"})
+        self.assertIn("0.2", server["versions"])
+        version = capabilities(server)
+        self.assertEqual(version["extensions"], [])
+        api = version["basePath"]
         owner = call("GET", api + "/me", "OWNER", 200)
         self.assertIs(owner["canCreateGroups"], True)
         groups = api + "/groups"
@@ -142,14 +179,15 @@ class DraftExamples(unittest.TestCase):
         members = base + "/memberships"
         invite = call("POST", members, "OWNER", 201, {"role": "writer"})
         self.assertEqual(invite["role"], "writer")
-        self.assertNotEqual(invite["id"], group["membership"])
+        self.assertNotEqual(invite["id"], group["membershipID"])
         join = {"invite": invite["invite"], "name": "Ada"}
         ada = call("POST", api + "/join", None, 201, join)
         token = ada["token"]
         self.assertNotEqual(ada["account"]["id"], owner["account"]["id"])
         self.assertEqual(ada["account"]["name"], join["name"])
         self.assertEqual(call("POST", api + "/join", None, 400, join), {"error": "invalid_invite"})
-        visible = dict(group, membership=invite["id"], role=invite["role"])
+        visible = dict(group, membershipID=invite["id"], role=invite["role"])
+        self.assertEqual(ada["group"], visible)
         self.assertEqual(call("GET", groups, token, 200), {"groups": [visible]})
 
         articles = base + "/articles/"
@@ -158,6 +196,8 @@ class DraftExamples(unittest.TestCase):
 
         def publish(session, submission, retry=False):
             article = self.blocks[0].splitlines()[0].split()[1].split("/")[-1]
+            membership = group if session == "OWNER" else visible
+            submission = dict(submission, membershipID=membership["membershipID"])
             uid = UUID(article)
             self.assertEqual((str(uid), uid.version), (article, 4))
             self.assertNotIn(article, summaries)
@@ -169,41 +209,43 @@ class DraftExamples(unittest.TestCase):
         def page(query, article, author, parent, read, more=False):
             result = call("POST", sync, token, 200, query)
             self.assertIs(result["more"], more)
-            self.assertNotEqual(result["state"], query.get("since"))
-            self.assertRegex(result["state"], r"^[A-Za-z0-9_-]{1,512}$")
+            self.assertNotEqual(result["cursor"], query.get("since"))
+            self.assertRegex(result["cursor"], r"^[A-Za-z0-9_-]{1,512}$")
             self.assertEqual(len(result["changes"]), 1)
             change = result["changes"][0]
-            datetime.strptime(change["published"], "%Y-%m-%dT%H:%M:%SZ")
-            expected = dict(id=article, thread=root, parent=parent, subject=post["subject"],
-                            author=author, published=change["published"], read=read)
-            self.assertEqual(change, expected)
+            timestamp = change["article"]["publishedAt"]
+            datetime.strptime(timestamp, "%Y-%m-%dT%H:%M:%SZ")
+            expected = dict(id=article, threadID=root, parentID=parent, subject=post["subject"],
+                            author=author, publishedAt=timestamp)
+            self.assertEqual(change, {"article": expected, "reader": {"read": read}})
             if article in summaries:
-                self.assertEqual(change, dict(summaries[article], read=read))
+                self.assertEqual(change["article"], summaries[article]["article"])
             summaries[article] = change
-            return result["state"]
+            return result["cursor"]
 
         post = {"subject": "When should we meet?", "body": "I can bring the seedlings."}
         root = publish("OWNER", post)
         cursor = page({}, root, owner["account"], None, False)
         preview = call("GET", articles + root, token, 200)
-        self.assertEqual(preview, dict(summaries[root], body=post["body"]))
-        reply = {"parent": root, "body": "Saturday at nine?"}
+        self.assertEqual(preview, dict(summaries[root], article=dict(summaries[root]["article"], body=post["body"])))
+        reply = {"parentID": root, "body": "Saturday at nine?"}
         second = publish(token, reply, retry=True)
         cursor = page({"since": cursor}, second, ada["account"], root, True)
         phone = call("GET", api + "/me", "PHONE", 200)
         self.assertEqual(phone, {"account": ada["account"], "canCreateGroups": False})
         self.assertEqual(call("GET", articles + root, "PHONE", 200), preview)
-        call("PUT", articles + root + "/read", "PHONE", 204, {"read": True})
+        call("PUT", articles + root + "/read", "PHONE", 204, {"membershipID": invite["id"], "read": True})
         received = call("GET", articles + second, "OWNER", 200)
-        self.assertEqual(received, dict(summaries[second], body=reply["body"], read=False))
-        third = publish("OWNER", {"parent": second, "body": "Nine is perfect. Meet at the gate."})
+        self.assertEqual(received, {"article": dict(summaries[second]["article"], body=reply["body"]),
+                                    "reader": {"read": False}})
+        third = publish("OWNER", {"parentID": second, "body": "Nine is perfect. Meet at the gate."})
         cursor = page({"since": cursor, "limit": 1}, root, owner["account"], None, True, more=True)
         cursor = page({"since": cursor, "limit": 1}, third, owner["account"], second, False)
-        self.assertEqual([k for k, v in summaries.items() if not v["read"]], [third])
+        self.assertEqual([k for k, v in summaries.items() if not v["reader"]["read"]], [third])
 
         listing = call("GET", members, "OWNER", 200)
         self.assertCountEqual(listing["memberships"], [
-            dict(id=group["membership"], role="owner", account=owner["account"], expires=None),
+            dict(id=group["membershipID"], role="owner", account=owner["account"], expires=None),
             dict(id=invite["id"], role="writer", account=ada["account"], expires=None),
         ])
         call("DELETE", members + "/" + invite["id"], "OWNER", 204)
@@ -211,6 +253,16 @@ class DraftExamples(unittest.TestCase):
         self.assertEqual(call("POST", sync, token, 404, {"since": cursor}), hidden)
         self.assertEqual(call("GET", articles + root, "PHONE", 404), hidden)
         self.assertEqual(call("GET", groups, token, 200), {"groups": []})
+        new = call("POST", members, "OWNER", 201, {"role": "writer"})
+        self.assertNotEqual(new["id"], invite["id"])
+        joined = call("POST", api + "/join", "PHONE", 200, {"invite": new["invite"]})
+        self.assertEqual(joined, {"account": ada["account"], "group": dict(visible, membershipID=new["id"])})
+        delayed = self.blocks[0].splitlines()[0].split()[1].split("/")[-1]
+        self.assertEqual(UUID(delayed).version, 4)
+        self.assertNotIn(delayed, summaries)
+        stale = {"membershipID": invite["id"], "parentID": third, "body": "I will bring extra pots."}
+        self.assertEqual(call("PUT", articles + delayed, token, 409, stale), {"error": "membership_changed"})
+        self.assertEqual(call("POST", sync, token, 409, {"since": cursor}), {"error": "reset"})
         self.assertFalse(self.blocks, "unchecked exchanges at end of example")
         print(f"Checked {count} request/response pairs from {ROOT.name}/examples/private-group.md")
 

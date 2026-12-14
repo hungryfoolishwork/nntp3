@@ -2,28 +2,34 @@
 
 These documents propose experiments. None is an RFC or an IETF standard.
 
-| Document | Status | Scope |
-| --- | --- | --- |
-| [Core source](draft-borror-nntp3-00.md) | [Posted individual Internet-Draft](https://datatracker.ietf.org/doc/draft-borror-nntp3/00/) | Private threaded discussion over HTTPS, attachments and live updates |
-| [Selective federation](draft-borror-nntp3-federation-00.md) | [IETF submission 174257](https://datatracker.ietf.org/submit/status/174257/) | Optional `federation-1` reader and peer operations |
-| [Native TLS transport](draft-borror-nntp3-native-00.md) | Local review copy, unsubmitted | Optional line protocol for private readers |
+## Working revisions
 
-The [specification chapters](../README.md#specification) at revision `559f83a` describe the same wire version, `0.1`. The `-00` suffix identifies the first Internet-Draft revision. The project name makes no assignment in the NNTP VERSION capability defined by [RFC 3977, Section 3.3.2](https://www.rfc-editor.org/rfc/rfc3977.html#section-3.3.2).
+These local review copies describe [wire version 0.2](../specification/README.md). No submission is made by the build. The project name NNTP 3.0 makes no assignment in the NNTP VERSION capability defined by [RFC 3977, Section 3.3.2](https://www.rfc-editor.org/rfc/rfc3977.html#section-3.3.2).
+
+| Document | Scope |
+| --- | --- |
+| [Core](draft-borror-nntp3-01.md) | Private threaded discussion over HTTPS, attachments and long polling |
+| [Selective federation](draft-borror-nntp3-federation-01.md) | Optional `federation-2` reader and peer operations |
+| [Line protocol over TLS](draft-borror-nntp3-native-00.md) | Optional private reader transport, still on its initial unsubmitted revision |
+
+## Earlier revisions
+
+The [0.1 core](draft-borror-nntp3-00.md) is the [posted individual Internet-Draft](https://datatracker.ietf.org/doc/draft-borror-nntp3/00/). The [0.1 federation source](draft-borror-nntp3-federation-00.md) corresponds to [submission 174257](https://datatracker.ietf.org/submit/status/174257/). Find the matching examples, line protocol source and test tools at `b0f6dd1`. See [migration notes](../specification/migration.md) for incompatible changes. Revision suffixes such as `-01` count editorial revisions independently of the wire version.
 
 ## Reviewing the core
 
-1. **Scope and discovery.** Sections 1 and 3 describe operator-provisioned private groups. The experiment keeps the deployed paths so existing implementations can interoperate. Review the option of supplying a discovery URL and returning resource links before widening deployment. See [RFC 9205, Section 4.4](https://www.rfc-editor.org/rfc/rfc9205.html#section-4.4).
-2. **Access and synchronization.** Read Appendix A alongside the [worked conversation](../examples/private-group.md). A former member gets 404. After readmission, that member's old cursor gets 409. A queued reply still needs the author's consent.
+1. **Scope and discovery.** Sections 1 and 3 describe operator-provisioned private groups. Check the operator-supplied discovery URL, version-specific extension lists and same-origin base paths. See [RFC 9205, Section 4.4](https://www.rfc-editor.org/rfc/rfc9205.html#section-4.4).
+2. **Access and synchronization.** Read Appendix A alongside the [worked conversation](../examples/private-group.md). A former member gets 404. After readmission, that member's old cursor gets 409. A delayed write for the previous membership gets `409 membership_changed`.
 3. **Evidence.** Sections 11 and 12 distinguish the proposed experiment from the implementations tested so far. A second independent server remains an open test. See the [conformance cases](../conformance/README.md).
 4. **Author review.** Before a future submission, review the author address, date, references, [IETF contribution terms](https://www.ietf.org/about/note-well/) and generated boilerplate. Confirm that readers can reach the implementation links and that the cited behavior is available there.
 
 ## Reviewing federation
 
-Read the [implementation chapter](../specification/0009-federation.md) alongside the [three-server example](../examples/federation.md). Check the cost of direct private peering, the fixed roster, the decision to start with empty history, and whether the separate reader collection gives authors enough control. Appendix A has a reproducible signature. Appendix B shows the permitted delivery paths. [Run the tests](../conformance/README.md#try-federation-locally) before changing the wire format.
+Read the [implementation chapter](../specification/federation/README.md) alongside the [three-server example](../examples/federation.md). Check the cost of direct peering for restricted groups, the fixed roster, the decision to start with empty history, and whether the separate reader collection gives authors enough control. Appendix A has a reproducible signature. Appendix B shows the permitted delivery paths. [Run the tests](../conformance/README.md#try-federation-locally) before changing the wire format.
 
-## Reviewing native TLS
+## Reviewing the line protocol
 
-Compare the [command mapping](../specification/0010-native.md) and [retry example](../examples/native.md). Review discovery before credentials, authorization of each command, bounded lines and binary file framing. Exercise [both transports on one server](../conformance/README.md#try-native-tls). HTTPS remains required.
+Compare the [command mapping](../specification/transports/line.md) and [retry example](../examples/native.md). Review discovery before credentials, authorization of each command, bounded lines and binary file framing. Exercise [both transports on one server](../conformance/README.md#try-the-line-protocol). HTTPS remains required.
 
 ## Build locally
 
@@ -41,11 +47,11 @@ python3 ietf/build.py --draft federation --check
 python3 ietf/build.py --draft native --check
 ```
 
-The first build retrieves public bibliography entries from the IETF. After that, `python3 ietf/build.py --offline --check` reuses the cache. The build has no upload step.
+The first build retrieves public RFC bibliography entries from the IETF. Until the new core is published, the build resolves each companion's core reference from the local core source. Once the RFC entries are cached, `python3 ietf/build.py --offline --check` reuses them. The build has no upload step.
 
 The default build selects the core. Use `--draft federation` or `--draft native` to build a companion, including in offline mode. Open the matching HTML file under `ietf/build/`, for example `draft-borror-nntp3-native-00.html`. The same directory contains paginated plain text (`.txt`) and self-contained RFCXML (`.xml`). Edit the Markdown source and rebuild. Git ignores the generated files and bibliography cache.
 
-`--check` runs [idnits](https://github.com/ietf-tools/idnits) in normal and submission modes on the XML and text. Errors and warnings fail the build with one documented exception. The normal check reports `NORMATIVE_REFERENCE_TO_DRAFT` for each companion's required reference to `draft-borror-nntp3-00`. This is a real publication dependency. A companion cannot become an RFC ahead of its core dependency. Submission mode remains strict. Offline checks skip Datatracker and live RFC metadata lookups. Run `python3 conformance/check.py` separately to check the worked exchanges.
+`--check` runs [idnits](https://github.com/ietf-tools/idnits) in normal and submission modes on the XML and text. Errors and warnings fail the build with one documented exception. The normal check reports `NORMATIVE_REFERENCE_TO_DRAFT` for each companion's required reference to `draft-borror-nntp3-01`. This is a real publication dependency. A companion cannot become an RFC ahead of its core dependency. Submission mode remains strict. Offline checks skip Datatracker and live RFC metadata lookups. Run `python3 conformance/check.py` separately to check the worked exchanges.
 
 ## Revising the document
 

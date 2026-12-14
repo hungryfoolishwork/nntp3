@@ -9,12 +9,33 @@ import xml.etree.ElementTree as ET
 
 HERE = Path(__file__).resolve().parent
 SOURCES = {
-    "core": HERE / "draft-borror-nntp3-00.md",
+    "core": HERE / "draft-borror-nntp3-01.md",
     "native": HERE / "draft-borror-nntp3-native-00.md",
-    "federation": HERE / "draft-borror-nntp3-federation-00.md",
+    "federation": HERE / "draft-borror-nntp3-federation-01.md",
 }
 BUILD = HERE / "build"
 CACHE = BUILD / "bib"
+
+
+def render(source):
+    """Resolve the companions' unpublished core reference from this checkout."""
+    xml = subprocess.check_output(["mmark", source])
+    if source == SOURCES["core"]:
+        return xml
+    core = ET.fromstring(render(SOURCES["core"]))
+    name = core.attrib["docName"]
+    include = (f'<xi:include href="https://bib.ietf.org/public/rfc/bibxml3/'
+               f'reference.I-D.{name}.xml"/>').encode()
+    if xml.count(include) != 1:
+        raise ValueError(f"{source.name} must reference {name}")
+    ref = ET.Element("reference", anchor="I-D.borror-nntp3")
+    front = ET.SubElement(ref, "front")
+    ET.SubElement(front, "title").text = core.findtext("./front/title")
+    for author in core.findall("./front/author"):
+        ET.SubElement(front, "author", fullname=author.attrib["fullname"])
+    front.append(core.find("./front/date"))
+    ET.SubElement(ref, "seriesInfo", name="Internet-Draft", value=name)
+    return xml.replace(include, ET.tostring(ref))
 
 
 def prepare(expanded, output):
@@ -63,13 +84,13 @@ def check(path, mode):
     print(f"{path.name} ({mode}): {counts['error']} errors, {counts['warning']} warnings")
     for nit in report["nits"]:
         print(f"  {nit['code']}: {nit['desc']}")
-    # Each companion depends on the posted core I-D. Keep that publication
+    # Each companion depends on the core I-D. Keep that publication
     # warning visible. The submission checks and every other warning stay strict.
     companions = {SOURCES["federation"].stem, SOURCES["native"].stem}
     if (path.stem in companions and mode == "normal"
             and run.returncode == 2 and counts["error"] == 0 and counts["warning"] == 1
             and any(n["code"] == "NORMATIVE_REFERENCE_TO_DRAFT"
-                    and "draft-borror-nntp3-00." in n["desc"] for n in report["nits"])):
+                    and SOURCES["core"].stem + "." in n["desc"] for n in report["nits"])):
         return
     run.check_returncode()
 
@@ -90,8 +111,7 @@ def main():
         raw = work / "source.xml"
         expanded = work / "expanded.xml"
         xml = work / (source.stem + ".xml")
-        with raw.open("wb") as stream:
-            subprocess.run(["mmark", source], stdout=stream, check=True)
+        raw.write_bytes(render(source))
         formatter = ["xml2rfc", "--cache", CACHE]
         flags = ["--no-network"] if args.offline else []
         subprocess.run([*formatter, *flags, "--expand", raw, "-o", expanded], check=True)

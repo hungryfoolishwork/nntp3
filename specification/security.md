@@ -1,6 +1,6 @@
-# 0006 · Security and post-quantum migration
+# Security and post-quantum migration
 
-**What private means here.** The operator controls the server and admits readers. The server can read the articles. A member can save or forward a copy. Revoking a membership stops subsequent access through the server. It cannot recall past downloads. Draft 0.1 provides no end-to-end encryption, independent proof of authorship or guarantee about encryption at rest.
+**What private means here.** The operator controls the server and admits readers. The server can read the articles. A member can save or forward a copy. Revoking a membership stops subsequent access through the server. It cannot recall past downloads. Draft 0.2 provides no end-to-end encryption, independent proof of authorship or guarantee about encryption at rest.
 
 ## Baseline requirements
 
@@ -27,17 +27,17 @@ Report the negotiated key agreement and authentication separately. A hybrid exch
 
 ## Migration plan
 
-These are design milestones. Only the baseline and the conditional rules above apply to Draft 0.1.
+These are design milestones. Only the baseline and the conditional rules above apply to Draft 0.2.
 
 | Stage | Work | Evidence before claiming support |
 | --- | --- | --- |
 | 1 · Traffic confidentiality | Offer hybrid key agreement, test it across two TLS stacks, then consider requiring it by default. | Inspect negotiated groups on full and resumed connections. A classical-only peer fails under the strict policy before HTTP. |
 | 2 · Endpoint authentication | Migrate handshake signatures, certificate chains, trust distribution and key rotation when supported by the deployment's trust system. Track [NIST ML-DSA](https://csrc.nist.gov/pubs/fips/204/final) and the [IETF work on ML-DSA for TLS](https://datatracker.ietf.org/doc/draft-ietf-tls-mldsa/). | Independent implementations validate the entire trust path and refuse obsolete credentials under the selected policy. Rotate a certificate without changing protocol IDs. |
 | 3 · Archives and recovery | Inventory the live store, offline caches, exports and backups. Version encryption and key-wrapping formats. Migrate existing wrapped keys or re-encrypt data as required. Retire obsolete copies according to retention policy. | Restore a migrated backup with the new keys. Document which historical copies remain exposed. A new TLS configuration cannot protect an old backup. |
-| 4 · Optional signed or encrypted content | For [federation](0009-federation.md) or future end-to-end confidentiality, specify signed bytes, algorithm and key identifiers, key changes, revocation, membership changes, history access and device recovery. | Publish interoperable test vectors, including revoked keys, unsupported algorithms and downgrade attempts. Test realistic key, certificate and signature sizes. |
+| 4 · Optional signed or encrypted content | For [federation](federation/README.md) or future end-to-end confidentiality, specify signed bytes, algorithm and key identifiers, key changes, revocation, membership changes, history access and device recovery. | Publish interoperable test vectors, including revoked keys, unsupported algorithms and downgrade attempts. Test realistic key, certificate and signature sizes. |
 
 Maintain an inventory of algorithms, trust anchors, libraries and protected data lifetimes. Define when a policy becomes mandatory and when to retire an older one. A failed upgrade must leave an explicit failure, never a silent policy change. [NIST's guidance on cryptographic agility](https://csrc.nist.gov/pubs/cswp/39/upd1/considerations-for-achieving-crypto-agility/final) describes the operational work.
 
 The federation companion specifies server signatures and key changes. Its signatures cover the published article. They do not protect stored content from readers with server access or authenticate individual people across servers.
 
-A server can adopt hybrid transport while clients continue exchanging exactly the same [articles](0004-articles.md). The [security checks](../conformance/README.md#transport-and-key-rotation) distinguish that milestone from post-quantum authentication and archive protection.
+A server can adopt hybrid transport while clients continue exchanging exactly the same [articles](reader/articles.md). The [security checks](../conformance/README.md#transport-and-key-rotation) distinguish that milestone from post-quantum authentication and archive protection.

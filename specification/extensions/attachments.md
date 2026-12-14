@@ -1,17 +1,17 @@
-# 0007 · Attachments
+# Attachments
 
-**Optional extension · `attachments-1`**
+**Optional extension · `attachments-2`**
 
-A member can share a photograph, document or other file with an article. Reading the discussion downloads only text and file descriptions. A reader chooses when to fetch the original bytes. Private files stay on the group's server and inherit its access rules. In a [shared group](0009-federation.md) the community's distribution rules apply to attached files as well as text.
+A member can share a photograph, document or other file with an article. Reading the discussion downloads only text and file descriptions. A reader chooses when to fetch the original bytes. Private files stay on the group's server and inherit its access rules. In a [shared group](../federation/README.md) the group's distribution rules apply to attached files as well as text.
 
-Advertise `attachments-1` in [discovery](0002-transport.md). The examples use paths relative to `/nntp3/0.1`. Apply the core TLS, session, cache and error rules to all operations. Clients without support can read the plain-text body and ignore additional metadata. When the server lacks support, a client must tell the author before sending anything and must not silently omit the file.
+Advertise `attachments-2` in [discovery](../transports/https.md). The examples use paths relative to the discovered base path. Apply the core TLS, session, cache and error rules to all operations. Clients without support can read the plain-text body and ignore additional metadata. When the server lacks support, a client must tell the author before sending anything and must not silently omit the file.
 
 ## 1. Upload the bytes
 
-As an owner or writer, compute the lowercase hexadecimal SHA-256 digest of the exact file. Send `PUT /groups/{g}/uploads/{sha256}` with `Content-Type: application/octet-stream`. This request is a binary exception to the core JSON format and limit. Here the three bytes are `abc`, without a trailing newline.
+As an owner or writer, compute the lowercase hexadecimal SHA-256 digest of the exact file. Send `PUT /groups/{g}/memberships/{m}/uploads/{sha256}` with `Content-Type: application/octet-stream`. Use the uploader's [intended membership ID](../reader/access.md#bind-a-write-to-a-membership) for `{m}`. This request is a binary exception to the core JSON format and limit. Here the three bytes are `abc`, without a trailing newline.
 
 ```http
-PUT /groups/g7/uploads/ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad HTTP/1.1
+PUT /groups/g7/memberships/m1/uploads/ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad HTTP/1.1
 Authorization: Bearer OWNER
 Content-Type: application/octet-stream
 Content-Length: 3
@@ -27,10 +27,11 @@ Return `204` for both new and repeat uploads. Record permission for this particu
 
 ## 2. Publish the article
 
-Add an ordered `attachments` array to either [article submission](0004-articles.md#publish). This opts the post into the extension. Here is the JSON body of a root article.
+Add an ordered `attachments` array to either [article submission](../reader/articles.md#publish). This opts the post into the extension. Here is the JSON body of a root article.
 
 ```json
 {
+  "membershipID": "m1",
   "subject": "A file for the reader test",
   "body": "This tiny fixture contains the first three letters of the alphabet.",
   "attachments": [{
@@ -46,7 +47,7 @@ Use 1–8 entries when present. Each entry has exactly the four fields above. Na
 
 Check the entire list before committing. If any bytes are missing, the size disagrees or this membership did not upload them, return `409 upload_required`. The client may re-upload and retry with the original article ID. Never create a partial article. The attachment list and order participate in retry equality. An identical retry of an accepted article needs no new upload.
 
-Include the same metadata array in full articles and synchronized summaries. Omit it when empty. Store referenced bytes for as long as downloads are offered for the article. Operators may collect unreferenced uploads. Membership removal cancels pending upload permissions. A new invitation cannot reactivate them.
+Include the same metadata array under `article.attachments` in full articles and synchronized summaries. Omit it when empty. Store referenced bytes for as long as downloads are offered for the article. Operators may collect unreferenced uploads. Membership removal cancels pending upload permissions. A new invitation cannot reactivate them.
 
 ## 3. Fetch a file deliberately
 
