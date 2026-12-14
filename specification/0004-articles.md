@@ -1,0 +1,62 @@
+# 0004 · Articles and threads
+
+An article belongs to one group. There is no global lookup by article ID. The path always names the group whose membership the server must check.
+
+## Publish
+
+Generate a fresh random [UUIDv4](https://www.rfc-editor.org/rfc/rfc9562.html#section-5.4) in lowercase canonical form. Save it with the draft before making a request. Send `PUT /groups/{g}/articles/{id}` as an owner or writer. Choose exactly one form.
+
+**Start a thread**
+
+```json
+{"subject":"When should we meet?","body":"I can bring the seedlings."}
+```
+
+**Reply to an article in the same group**
+
+```json
+{"parent":"c96d920a-9a48-4280-a046-532be1328177","body":"Saturday at nine?"}
+```
+
+A subject is 1–512 UTF-8 bytes on one line. A body is 1–65,536 UTF-8 bytes of plain text. Both must contain some non-whitespace text. Reject ASCII controls, including DEL, except for LF and tab in the body. Accept no client-supplied author, timestamp, read flag, thread ID or markup type. Render text as untrusted data.
+
+For a root, set `parent` to null and `thread` to its ID. For a reply, the parent must already exist in this group. Return `404` if it does not, without checking another group. Inherit the parent's subject and thread ID. This rule also covers replies to replies. The parent links determine structure even if several threads have identical subjects.
+
+The server records the authenticated author and current publication time. Commit the article and its visibility to sync atomically. Initialize it as read for the publishing account and unread for everyone else. Return `201` with `{"id":"c96d920a-9a48-4280-a046-532be1328177"}`, using the submitted ID.
+
+## Retry a lost response
+
+Repeat the same PUT with the saved ID and content. After normal access checks, serialize competing submissions for that group and ID.
+
+| Existing record | Result |
+| --- | --- |
+| None | Create once and return `201` |
+| Same author account and identical decoded submission | Return `200` with the original ID. Preserve the time and every read flag. Emit no change. |
+| Any other author or content | Return `409 conflict`. Leave the existing article untouched. |
+
+Compare submitted strings exactly, ignoring JSON whitespace and key order. A reply's submitted content includes its parent. Scope conflict checks to the destination group so that a guessed ID cannot reveal another group's articles. Clients must generate globally unique IDs but still use the full group path.
+
+## Retrieve
+
+`GET /groups/{g}/articles/{id}` returns `200` with the following object. Every field is required. The article **summary** used in [sync](0005-synchronization.md) contains all the same fields except `body`.
+
+```json
+{
+  "id": "c96d920a-9a48-4280-a046-532be1328177",
+  "thread": "c96d920a-9a48-4280-a046-532be1328177",
+  "parent": null,
+  "subject": "When should we meet?",
+  "author": {"id":"u1","name":"Nathan"},
+  "published": "2026-12-13T18:01:00Z",
+  "read": false,
+  "body": "I can bring the seedlings."
+}
+```
+
+Only `read` varies by reader. It belongs to the requesting membership. A GET neither changes it nor advances sync. Return `404` for an absent article. To populate a cached summary, merge the immutable body without overwriting newer synchronized flags.
+
+## Mark read or unread
+
+`PUT /groups/{g}/articles/{id}/read` takes `{"read":true}` or `{"read":false}`. Any current member may set their own flag. Return `204`, or `404` for an absent article. The last committed value wins across devices. Changing the value produces one change for this membership alone. Repeating the current value succeeds silently.
+
+Opening a preview, following a link or downloading bodies in the background must never cause an automatic read update. A client should send it only for an intentional read or explicit change. After an uncertain write, sync and reconcile before overwriting a choice made on another device.

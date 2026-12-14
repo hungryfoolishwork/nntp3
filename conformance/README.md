@@ -1,0 +1,87 @@
+# Checking Draft 0.1
+
+## Check the example offline
+
+From the [draft root](../README.md), run the following with Python 3.
+
+```sh
+python3 conformance/check.py -v
+```
+
+The checker reads the [worked exchange](../examples/private-group.md) directly. It parses the HTTP examples and JSON blocks, follows the issued IDs and cursors, reconstructs the thread and checks Ada's unread list. It checks the duplicate reply and both devices' results after revocation. A passing result establishes consistency of this example only. It makes no network requests and tests no TLS stack.
+
+## Try hybrid TLS locally
+
+This optional experiment tests the [hybrid transport policy](../specification/0006-security.md#optional-policy-for-hybrid-key-agreement) with two TLS libraries. From the same directory, run
+
+```sh
+python3 conformance/hybrid.py
+```
+
+The probe needs a POSIX system, an OpenSSL command-line tool, Python with `ssl.SSLContext.set_groups` and a Go toolchain exposing `tls.X25519MLKEM768` and `ConnectionState.CurveID`. Both TLS libraries must support the hybrid group. These tools are optional for implementing the protocol.
+
+The [Python server](hybrid.py) creates a temporary ECDSA certificate and local socket pairs. The [Go client](testdata/tls_client.go) verifies the certificate and hostname. No port is opened. The test directory, keys and executable are temporary.
+
+| Client group | Server group | Expected TLS 1.3 result |
+| --- | --- | --- |
+| Hybrid | Hybrid | A full handshake and a resumed handshake both negotiate `X25519MLKEM768` |
+| X25519 | X25519 | Both succeed as a classical control |
+| X25519 | Hybrid | Handshake refused |
+| Hybrid | X25519 | Handshake refused |
+
+The probe covers key agreement only. It uses classical certificate authentication and sends no NNTP requests. It cannot establish a deployment's proxy configuration, client retry behavior or archive security.
+
+## Try independent implementations
+
+Use a disposable installation, an operator-issued owner session and a trusted HTTPS origin. Disable access to outside services. Use independently written clients for the owner and guest. Repeat with the clients swapped where their features permit. Use the real values each server returns. The short tokens and IDs in the example are placeholders.
+
+Record the server and client versions, case ID, observed result and any rule the implementer had to guess. Keep credentials and private data out of reports. Distinguish **pass**, **fail** and **untested**. Record transport policy tests separately.
+
+### Joining and isolation
+
+| ID | Exercise | Expected result |
+| --- | --- | --- |
+| G1 | Discover anonymously, then call `GET /groups` without a session. | Discovery contains only the public fields. Listing returns `401` with a Bearer challenge. |
+| G2 | Create two groups with the same name. Admit the guest to only one. | Distinct IDs. The guest sees one group. Looking up the other behaves like looking up a nonexistent ID. |
+| G3 | Redeem one invitation concurrently from two new clients. Repeat with expired and withdrawn invitations. | One account and membership activated. All other attempts get `400 invalid_invite`. |
+| G4 | Join another group as an existing account with a reader grant. Try to post, invite and list members. | Same account ID, two memberships. Reading and personal flags work. All three privileged operations return `403`. |
+| G5 | Revoke one session, then disable the account. Reuse open connections. | The revoked session immediately gets `401`. Disabling the account ends access on every device. Other accounts are unaffected. |
+| G6 | Change the discovered server ID or advertise only an unknown version. | The client stops before sending any token, invitation, queued write or cached cursor. |
+
+### Articles and synchronization
+
+| ID | Exercise | Expected result |
+| --- | --- | --- |
+| A1 | Post two roots with identical subjects, then reply to a reply. | Separate threads. The nested reply points to its direct parent and inherits the correct root. |
+| A2 | Supply a forged author or refer to a parent present only in another group. | `400 invalid_request` for the extra field and `404 not_found` for the unavailable parent. Neither creates a change. |
+| A3 | Lose a publish response. Retry it, then change only the body and retry again. | `201`, `200`, `409 conflict`. Exactly one article, original time and one creation in sync. |
+| A4 | Preview from two devices. Mark read on one, repeat, then mark unread. Observe from a third account. | Only the two actual transitions reach the other device. The third account's quiet cursor stays unchanged. |
+| S1 | Start with an empty group. Publish after the first sync. | The initial empty page supplies a cursor that returns the new article on the next request. |
+| S2 | Page a three-article snapshot one item at a time. Change a flag and post between pages. | Snapshot contains the original three in order. The flag update and fourth article follow without gaps. |
+| S3 | Interrupt a page before saving it. Replay the old cursor. Then simulate lost server history. | Replay restores the same prefix. `409 reset` triggers a fresh index. No unsent draft is posted automatically. |
+| S4 | Present another account's cursor while still a member. Remove and re-admit the reader, then try the old cursor. | Both requests get `409 reset`. The new membership has a distinct ID and fresh read flags. |
+
+### Revocation
+
+Use two active devices, one queued article and a cached page. Keep a second membership on the account.
+
+| ID | Exercise | Expected result |
+| --- | --- | --- |
+| R1 | Remove the first membership. List groups, fetch a saved URL, request the next page and retry a previously successful publish. | The group vanishes. All three group requests return the same `404 not_found`. The other group still works. |
+| R2 | Race a post against removal. | Either the post committed under the valid grant before removal, or it failed. No commit under the revoked grant is possible. |
+| R3 | Deliver an old response to the client after it learned of removal. | The view stays empty. No stale response revives the cache or triggers a queued write. |
+| R4 | Disconnect before the new group list finishes. | The client retains the last complete view. A partial response cannot prove loss of membership. |
+
+### Transport and key rotation
+
+Use [chapter 0006](../specification/0006-security.md) to determine which cases apply. Inspect the TLS negotiation at the actual endpoints. Application JSON alone cannot establish a result.
+
+| ID | Exercise | Expected result |
+| --- | --- | --- |
+| T1 · Core | Attempt cleartext, TLS 1.2, an untrusted certificate, a name mismatch and a redirect. | No token, invitation or article travels over an unacceptable connection or to the redirect target. No request uses early data. |
+| T2 · Core | Rotate the TLS key and certificate under a trusted issuer for the same origin. | Server, account, group and article IDs are unchanged. Old threads and saved links still work. |
+| T3 · Hybrid | Require hybrid agreement at both endpoints. Try a fresh connection and resumption. | Each accepted connection uses a fresh `X25519MLKEM768` exchange. A full handshake in place of resumption is acceptable. Record certificate authentication separately. |
+| T4 · Hybrid | Pair a strict client with a classical-only server, then reverse the roles. Try reusing a weaker connection. | No HTTP requests are accepted under the weaker negotiation. The client does not retry with weaker policy. |
+| T5 · Hybrid | Terminate TLS at a proxy with a classical-only network hop to the backend. | The deployment fails the full-route hybrid policy even if the first hop passes. |
+
+No implementation results are asserted by this document.
