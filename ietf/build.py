@@ -8,7 +8,10 @@ import tempfile
 import xml.etree.ElementTree as ET
 
 HERE = Path(__file__).resolve().parent
-SOURCE = HERE / "draft-borror-nntp3-00.md"
+SOURCES = {
+    "core": HERE / "draft-borror-nntp3-00.md",
+    "federation": HERE / "draft-borror-nntp3-federation-00.md",
+}
 BUILD = HERE / "build"
 CACHE = BUILD / "bib"
 
@@ -17,7 +20,7 @@ def prepare(expanded, output):
     # Reserializing also drops the obsolete rfc2629-xhtml DTD from --expand.
     doc = ET.parse(expanded)
     root = doc.getroot()
-    if root.get("docName") != SOURCE.stem:
+    if root.get("docName") != output.stem:
         raise ValueError("The document name and Markdown filename must match")
 
     for block in root.findall(".//sourcecode[@type='json']"):
@@ -59,6 +62,13 @@ def check(path, mode):
     print(f"{path.name} ({mode}): {counts['error']} errors, {counts['warning']} warnings")
     for nit in report["nits"]:
         print(f"  {nit['code']}: {nit['desc']}")
+    # The companion depends on the posted core I-D. Keep that publication
+    # warning visible. The submission checks and every other warning stay strict.
+    if (path.stem == SOURCES["federation"].stem and mode == "normal"
+            and run.returncode == 2 and counts["error"] == 0 and counts["warning"] == 1
+            and any(n["code"] == "NORMATIVE_REFERENCE_TO_DRAFT"
+                    and "draft-borror-nntp3-00." in n["desc"] for n in report["nits"])):
+        return
     run.check_returncode()
 
 
@@ -68,15 +78,18 @@ def main():
                         help="use previously cached IETF bibliography entries")
     parser.add_argument("--check", action="store_true",
                         help="run normal and submission checks offline on XML and text")
+    parser.add_argument("--draft", choices=SOURCES, default="core",
+                        help="select the document to build (default: core)")
     args = parser.parse_args()
     CACHE.mkdir(parents=True, exist_ok=True)
+    source = SOURCES[args.draft]
     with tempfile.TemporaryDirectory(dir=BUILD) as tmp:
         work = Path(tmp)
         raw = work / "source.xml"
         expanded = work / "expanded.xml"
-        xml = work / (SOURCE.stem + ".xml")
+        xml = work / (source.stem + ".xml")
         with raw.open("wb") as stream:
-            subprocess.run(["mmark", SOURCE], stdout=stream, check=True)
+            subprocess.run(["mmark", source], stdout=stream, check=True)
         formatter = ["xml2rfc", "--cache", CACHE]
         flags = ["--no-network"] if args.offline else []
         subprocess.run([*formatter, *flags, "--expand", raw, "-o", expanded], check=True)

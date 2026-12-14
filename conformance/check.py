@@ -1,5 +1,6 @@
-"""Check the worked conversation in Markdown. No server or network required."""
+"""Check the worked conversations in Markdown. No server or network required."""
 
+import hashlib
 import json
 import re
 import unittest
@@ -27,6 +28,50 @@ class DraftExamples(unittest.TestCase):
             for body in re.findall(r"```json\n(.*?)\n```", chapter.read_text(encoding="utf-8"), re.S):
                 with self.subTest(chapter=chapter.name, body=body):
                     self.assertIsInstance(decode(body), dict)
+
+    def test_federation(self):
+        fixture = decode((ROOT / "conformance/testdata/federation.json").read_text())
+        draft = (ROOT / "ietf/draft-borror-nntp3-federation-00.md").read_text()
+        example = (ROOT / "examples/federation.md").read_text()
+        record = fixture["envelope"]["record"]
+        self.assertIn(record, [decode(b) for b in re.findall(r"~~~json\n(.*?)\n~~~", draft, re.S)])
+        # For this vector the keys are ASCII and there are no numeric fields.
+        canonical = json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        self.assertEqual(hashlib.sha256(canonical.encode()).hexdigest(), fixture["recordHash"])
+        for key in ("publicKey", "recordHash"):
+            self.assertIn(fixture[key], draft)
+            self.assertIn(fixture[key], example)
+        self.assertIn(fixture["envelope"]["signature"], draft.replace("\n", ""))
+
+        def message(text, first_line):
+            head, data = text.split("\n\n", 1)
+            self.assertEqual(head.splitlines()[0], first_line)
+            self.assertIn("Content-Type: application/json", head.splitlines())
+            self.assertIn(f"Content-Length: {len(data.encode())}", head.splitlines())
+            if first_line.startswith("HTTP/"):
+                self.assertIn("Cache-Control: no-store", head.splitlines())
+            return decode(data)
+
+        blocks = re.findall(r"```http\n(.*?)\n```", example, re.S)
+        self.assertEqual(len(blocks), 3)
+        common = {"protocol": record["format"], "community": record["community"]}
+        chapter = (ROOT / "specification/0009-federation.md").read_text()
+        private = decode(re.search(r"```json\n(.*?)\n```", chapter, re.S)[1])
+        self.assertEqual(private["audience"], ["alpha", "bravo"])
+        self.assertEqual(private["distribution"], "federated-private")
+        self.assertNotEqual(private["community"], common["community"])
+        for n, block in enumerate(blocks):
+            request, response = block.split("\n\nHTTP/1.1 ", 1)
+            sent = message(request, "POST /pull HTTP/1.1")
+            if n == 2:
+                self.assertEqual(sent, {**common, "community": private["community"], "since": "B1"})
+                self.assertEqual(message("HTTP/1.1 " + response, "HTTP/1.1 404 Not Found"),
+                                 {"error": "not_found"})
+            else:
+                self.assertEqual(sent, {**common, **({"limit": 1} if n == 0 else {"since": "B1"})})
+                self.assertEqual(message("HTTP/1.1 " + response, "HTTP/1.1 200 OK"),
+                                 {**common, "records": [fixture["envelope"]] if n == 0 else [],
+                                  "state": "B1", "more": False})
 
     def exchange(self, method, path, token, status, body=None):
         self.assertTrue(self.blocks, f"missing {method} {path}")

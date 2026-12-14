@@ -12,7 +12,9 @@ Run the offline check from this repository's root with Python 3.
 python3 conformance/check.py -v
 ```
 
-For changes to wire behavior, also try the [live client](conformance/README.md#exercise-a-live-server) on a disposable server. Record the cases you ran and what remains untested. No particular server implementation is required.
+For [federation](specification/0009-federation.md) changes, update the [companion draft](ietf/draft-borror-nntp3-federation-00.md) and [signed example](examples/federation.md) together. Run the [three-server test](conformance/README.md#try-federation-locally).
+
+For changes to core wire behavior, also try the [live client](conformance/README.md#exercise-a-live-server) on a disposable server. Record the cases you ran and what remains untested. No particular server implementation is required.
 
 ## Propose new behavior
 

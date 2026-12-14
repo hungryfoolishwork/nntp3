@@ -24,7 +24,7 @@
 | Cursor | An opaque position in a membership's synchronization history. It conveys no authority. |
 | Change | A summary to insert or replace in the reader's local view. The same article can appear again as its read flag changes. |
 
-A **subscription** would express interest in a group or thread. Membership determines access regardless of that preference. An [attachment](0007-attachments.md) carries bytes referenced by an article. A [live update](0008-live-updates.md) tells a client to synchronize. A future **peer** would exchange selected articles with another server.
+A **subscription** would express interest in a group or thread. Membership determines access regardless of that preference. An [attachment](0007-attachments.md) carries bytes referenced by an article. A [live update](0008-live-updates.md) tells a client to synchronize. A [peer](0009-federation.md) exchanges selected articles with another server under a separate grant. In a signed record, `origin` is the signing server's stable ID, independent of its HTTPS address.
 
 ## Identity rules
 

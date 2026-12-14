@@ -2,11 +2,13 @@
 
 **Draft 0.1 · Private groups · Independent proposal**
 
-Host a discussion on a computer you control. Invite a friend who uses a different newsreader. Each of you can read offline, reply and pick up on another device. The server decides who may participate, and the group stays on that server.
+Host a discussion on a computer you control. Invite a friend who uses a different newsreader. Each of you can read offline, reply and pick up on another device. Groups stay on that server by default. With [selective federation](specification/0009-federation.md), independent operators can host a shared discussion and still decide who can participate locally.
 
-[**Follow the complete conversation →**](examples/private-group.md) · [Implementations](implementations.md) · [Conformance](conformance/README.md) · [Internet-Draft for review](ietf/README.md) · [Contribute](CONTRIBUTING.md)
+[**Follow the complete conversation →**](examples/private-group.md) · [Implementations](implementations.md) · [Conformance](conformance/README.md) · [Internet-Drafts](ietf/README.md) · [Contribute](CONTRIBUTING.md)
 
 This is a working proposal under the name NNTP 3.0. It has no official standards status. It uses HTTPS and JSON and has no wire compatibility requirement with earlier versions of NNTP. Anyone can implement it without a particular service, library or reference implementation.
+
+[**See one article reach three servers →**](examples/federation.md) · [Run the federation tests](conformance/README.md#try-federation-locally)
 
 ## Build a reader
 
@@ -35,8 +37,9 @@ Fetching a body leaves it unread. Use `PUT /groups/{g}/articles/{id}/read` to ch
 | [0006 · Security](specification/0006-security.md) | What is protected, and how can we migrate to post-quantum cryptography? |
 | [0007 · Attachments](specification/0007-attachments.md) | How can I share a file with a private group? |
 | [0008 · Live updates](specification/0008-live-updates.md) | How does an open reader notice a new reply without a refresh? |
+| [0009 · Selective federation](specification/0009-federation.md) | How can several servers host one discussion while other groups stay private? |
 
-[Conformance cases](conformance/README.md) describe the behavior two implementations should be able to demonstrate together. Check the worked exchange locally with `python3 conformance/check.py` from this directory. The check uses only the standard library and makes no network requests.
+[Conformance cases](conformance/README.md) describe the behavior two implementations should be able to demonstrate together. Check both worked exchanges locally with `python3 conformance/check.py` from this directory. The check uses only the standard library and makes no network requests.
 
 ## Post-quantum migration
 
@@ -46,7 +49,7 @@ The baseline requires TLS 1.3 or later. Operators can additionally require hybri
 
 The first milestone is a private, invitation-only group. A server can implement the entire draft on an isolated network. An implementation can store articles however it likes. No public directory, DNS-based identity provider, email account, push service or peer is required.
 
-Two optional extensions cover file transfers and live updates. A core-only implementation remains interoperable without either. Next design questions include device enrollment without an administrator, article retention, search, subscriptions, moderation, signatures and selective federation.
+Draft 0.1 includes two optional extensions for attachments and live updates. The [federation companion](ietf/draft-borror-nntp3-federation-00.md) proposes a separate extension, `federation-1`. A core reader continues to see its private groups. Shared groups require explicit support and a new community. Device enrollment, search and subscriptions remain open questions.
 
 ## Working on the draft
 

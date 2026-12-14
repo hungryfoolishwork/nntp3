@@ -1,15 +1,24 @@
-# Internet-Draft for review
+# NNTP 3.0 Internet-Drafts
 
-[NNTP 3.0: Private Threaded Discussion over HTTPS](draft-borror-nntp3-00.md) is the source for a proposed individual Internet-Draft with an intended status of Experimental. This is a local review copy. It has no IETF standing.
+Both documents propose experiments. Neither is an RFC or an IETF standard.
+
+| Document | Status | Scope |
+| --- | --- | --- |
+| [Core source](draft-borror-nntp3-00.md) | [Posted individual Internet-Draft](https://datatracker.ietf.org/doc/draft-borror-nntp3/00/) | Private threaded discussion over HTTPS, attachments and live updates |
+| [Selective federation](draft-borror-nntp3-federation-00.md) | [IETF submission 174257](https://datatracker.ietf.org/submit/status/174257/) | Optional `federation-1` reader and peer operations |
 
 The [specification chapters](../README.md#specification) at revision `559f83a` describe the same wire version, `0.1`. The `-00` suffix identifies the first Internet-Draft revision. The project name makes no assignment in the NNTP VERSION capability defined by [RFC 3977, Section 3.3.2](https://www.rfc-editor.org/rfc/rfc3977.html#section-3.3.2).
 
-## What to review
+## Reviewing the core
 
 1. **Scope and discovery.** Sections 1 and 3 describe operator-provisioned private groups. The experiment keeps the deployed paths so existing implementations can interoperate. Review the option of supplying a discovery URL and returning resource links before widening deployment. See [RFC 9205, Section 4.4](https://www.rfc-editor.org/rfc/rfc9205.html#section-4.4).
 2. **Access and synchronization.** Read Appendix A alongside the [worked conversation](../examples/private-group.md). A former member gets 404. After readmission, that member's old cursor gets 409. A queued reply still needs the author's consent.
 3. **Evidence.** Sections 11 and 12 distinguish the proposed experiment from the implementations tested so far. A second independent server remains an open test. See the [conformance cases](../conformance/README.md).
 4. **Author review.** Before a future submission, review the author address, date, references, [IETF contribution terms](https://www.ietf.org/about/note-well/) and generated boilerplate. Confirm that readers can reach the implementation links and that the cited behavior is available there.
+
+## Reviewing federation
+
+Read the [implementation chapter](../specification/0009-federation.md) alongside the [three-server example](../examples/federation.md). Check the cost of direct private peering, the fixed roster, the decision to start with empty history, and whether the separate reader collection gives authors enough control. Appendix A has a reproducible signature. Appendix B shows the permitted delivery paths. [Run the tests](../conformance/README.md#try-federation-locally) before changing the wire format.
 
 ## Build locally
 
@@ -23,13 +32,14 @@ GOBIN="$VIRTUAL_ENV/bin" go install github.com/mmarkdown/mmark/v2@v2.2.51
 npm install --prefix "$VIRTUAL_ENV" --ignore-scripts --no-save @ietf-tools/idnits@3.4.0
 export PATH="$VIRTUAL_ENV/node_modules/.bin:$PATH"
 python3 ietf/build.py --check
+python3 ietf/build.py --draft federation --check
 ```
 
 The first build retrieves public bibliography entries from the IETF. After that, `python3 ietf/build.py --offline --check` reuses the cache. The build has no upload step.
 
-Open `ietf/build/draft-borror-nntp3-00.html` to read the draft. The same directory contains paginated plain text (`.txt`) and self-contained RFCXML (`.xml`). Edit the Markdown source and rebuild. Git ignores the generated files and bibliography cache.
+The default build selects the core. Use `--draft federation` to build the companion, including in offline mode. Open `ietf/build/draft-borror-nntp3-00.html` or `ietf/build/draft-borror-nntp3-federation-00.html` to read the result. The same directory contains paginated plain text (`.txt`) and self-contained RFCXML (`.xml`). Edit the Markdown source and rebuild. Git ignores the generated files and bibliography cache.
 
-`--check` runs [idnits](https://github.com/ietf-tools/idnits) in normal and submission modes on the XML and text. Warnings and errors fail the build. Offline checks skip Datatracker and live RFC metadata lookups. Run `python3 conformance/check.py` separately to check the worked exchange.
+`--check` runs [idnits](https://github.com/ietf-tools/idnits) in normal and submission modes on the XML and text. Errors and warnings fail the build with one documented exception. The normal check reports `NORMATIVE_REFERENCE_TO_DRAFT` for the companion's required reference to `draft-borror-nntp3-00`. This is a real publication dependency. The companion cannot become an RFC ahead of its core dependency. Submission mode remains strict. Offline checks skip Datatracker and live RFC metadata lookups. Run `python3 conformance/check.py` separately to check both worked exchanges.
 
 ## Revising the document
 

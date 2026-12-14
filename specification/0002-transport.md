@@ -14,7 +14,7 @@ Only these fields are public. Exclude group names, accounts, counts, activity an
 
 Repeat discovery when reconnecting. A changed server ID requires explicit enrollment before sending any saved credentials or resuming cached work. Changing origins also requires explicit enrollment. Keys and certificates may rotate without changing the server ID.
 
-A core-only server returns an empty list. A server offering both optional extensions advertises `["attachments-1","wait-1"]`. Ignore unknown advertisements. Use an extension only when the server advertises it and the client explicitly requests it. The discovery response cannot relax local transport policy.
+A core-only server returns an empty list. A server offering attachments and live updates advertises `["attachments-1","wait-1"]`. A server offering [shared groups](0009-federation.md) also lists `federation-1` even when it offers neither of the other extensions. Ignore unknown advertisements. Use an extension only when the server advertises it and the client explicitly requests it. The discovery response cannot relax local transport policy.
 
 **Design note.** A future `/.well-known/nntp3` entry would support general discovery. This proposal uses `/nntp3` while the name remains a candidate. [RFC 8615, section 3](https://www.rfc-editor.org/rfc/rfc8615.html#section-3) requires registration for a well-known URI.
 

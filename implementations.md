@@ -5,7 +5,9 @@ These projects give implementers something to try. Listing a project does not ce
 | Project | Role | Version | Extensions |
 | --- | --- | --- | --- |
 | [HEAT](https://github.com/hungryfoolishwork/heat) | Go server and command-line reader | Draft 0.1, starting with HEAT commit `bbfd194` | `attachments-1`, `wait-1` |
-| [Live conformance client](conformance/live.py) | Independent Python test client for a disposable server | Draft 0.1 | Exercises both extensions when advertised |
+| [Live conformance client](conformance/live.py) | Independent Python test client for a disposable server | Draft 0.1 | Exercises `attachments-1` and `wait-1` when advertised |
+
+The [federation test](conformance/README.md#try-federation-locally) runs three synthetic peers. It demonstrates the proposed exchange separately from HEAT. Independent implementations of `federation-1` are still needed.
 
 ## Try an implementation
 

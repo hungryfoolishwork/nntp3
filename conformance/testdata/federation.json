@@ -1,0 +1,29 @@
+{
+  "publicKey": "Ueom_V96GIusGh7bsM9BPc-0LM_qENFyPNm24FK0G28",
+  "recordHash": "663590d45d802d5d421d0670f80bb8a37db286a72fbf89b196a3ee5d9894aeb3",
+  "envelope": {
+    "record": {
+      "alg": "Ed25519",
+      "article": {
+        "author": {
+          "id": "p7",
+          "name": "Ada"
+        },
+        "body": "Bring seeds.",
+        "id": "257a28cc-d803-4d9a-bf13-8b25a65e4f83",
+        "parent": null,
+        "published": "2026-12-14T08:00:00Z",
+        "subject": "Seed swap",
+        "thread": "257a28cc-d803-4d9a-bf13-8b25a65e4f83"
+      },
+      "audience": [],
+      "community": "3e5b6eb5-9259-45a4-a9cf-632df21f5032",
+      "distribution": "public",
+      "format": "federation-1",
+      "kid": "k1",
+      "origin": "alpha",
+      "parentHash": null
+    },
+    "signature": "e8LBi_ajKdEdEy4VuDaxztfaQ82nAmBuFQbMntemme5WzLKjH3TPLUA0ZlDp-Q0II76kmcgzNneBC88mqw_zCg"
+  }
+}

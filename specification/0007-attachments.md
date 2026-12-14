@@ -2,7 +2,7 @@
 
 **Optional extension · `attachments-1`**
 
-A member can share a photograph, document or other file with an article. Reading the discussion downloads only text and file descriptions. A reader chooses when to fetch the original bytes. Files stay on the group's server and inherit its access rules.
+A member can share a photograph, document or other file with an article. Reading the discussion downloads only text and file descriptions. A reader chooses when to fetch the original bytes. Private files stay on the group's server and inherit its access rules. In a [shared group](0009-federation.md) the community's distribution rules apply to attached files as well as text.
 
 Advertise `attachments-1` in [discovery](0002-transport.md). The examples use paths relative to `/nntp3/0.1`. Apply the core TLS, session, cache and error rules to all operations. Clients without support can read the plain-text body and ignore additional metadata. When the server lacks support, a client must tell the author before sending anything and must not silently omit the file.
 

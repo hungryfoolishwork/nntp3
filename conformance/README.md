@@ -8,7 +8,32 @@ From the [draft root](../README.md), run the following with Python 3.
 python3 conformance/check.py -v
 ```
 
-The checker reads the [worked exchange](../examples/private-group.md) directly. It parses the HTTP examples and JSON blocks, follows the issued IDs and cursors, reconstructs the thread and checks Ada's unread list. It checks the duplicate reply and both devices' results after revocation. A passing result establishes consistency of this example only. It makes no network requests and tests no TLS stack.
+The checker reads the [worked exchange](../examples/private-group.md) directly. It parses the HTTP examples and JSON blocks, follows the issued IDs and cursors, reconstructs the thread and checks Ada's unread list. It checks the duplicate reply and both devices' results after revocation. It also checks the [federation exchange](../examples/federation.md) against the companion draft and [signing vector](testdata/federation.json), including the canonical record hash. This offline check makes no network requests. Signature and TLS verification run separately.
+
+## Try federation locally
+
+Run from the repository root with Go 1.25 or later. The [test](federation_test.go) uses only the Go standard library and temporary loopback HTTPS listeners. It creates no accounts and contacts no remote service.
+
+```sh
+go test -v conformance/federation_test.go
+```
+
+Three peers use independent certificates, mutual TLS 1.3 and X25519MLKEM768. The signing fixture was produced with OpenSSL and is checked in Go. To reproduce the test-only Ed25519 seed, take SHA-256 of the ASCII string `NNTP3 test key: alpha` without a newline. Never use these keys outside a test.
+
+| Case | Exercise | Expected result |
+| --- | --- | --- |
+| F1 | Deliver Alpha's signed post both directly and through Bravo, then return a reply through Cedar. | One creation per article, independent peer cursors and no loop. |
+| F2 | Request one record per page and poll at the end. | The next page carries the reply. The quiet cursor remains stable. |
+| F3 | Ask Bravo to relay Alpha's private record. Try a public grant against the private community. | No onward record or file. The unauthorized peer receives `404`, even with a cursor. |
+| F4 | Fetch a file by the correct digest and the wrong article, revoke the peer, then grant access again. | Denied requests yield `404`. The old cursor yields `409` only after readmission. Replay preserves one creation. |
+| F5 | Alter a signed body, use an untrusted origin, or present a signed collision. | Bad pages do not advance state. A collision is isolated and the accepted article stays intact. |
+| F6 | Send a reply first, change the parent digest, or suppress the root and replay it. | Only a matching visible parent releases the reply. Suppression survives replay. |
+
+These checks use synthetic in-memory peers, fixed inputs and a limited JSON subset. Independent production servers still need the following tests.
+
+- **F7.** Use a core-only reader and an extension-aware reader on the same account. Only the latter can discover or post to the shared group. Misrouted invitations remain unconsumed. Recheck consent after reconnecting. A read flag must stay local.
+- **F8.** Interrupt storage during a page, revoke a grant during a file transfer and inject a corrupt file. Verify atomic recovery, file integrity, and the absence of reader changes for incomplete posts.
+- **F9.** Rotate keys, revoke a signer and try a downgrade. Test malformed JSON, size limits and cross-language canonicalization. Run the [companion experiment](../ietf/draft-borror-nntp3-federation-00.md) between independent implementations.
 
 ## Exercise a live server
 
