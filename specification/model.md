@@ -4,7 +4,7 @@
 
 | Term | Meaning |
 | --- | --- |
-| Server | One independently administered installation with a stable ID. An origin is the HTTPS address used to reach it. |
+| Server | One independently administered installation with a stable ID. An endpoint identifies where and how to connect. |
 | Operator | The person or organization responsible for the installation, initial credentials, backups and access policy. |
 | Client | Software acting for an account. One application may connect to several servers. |
 | Account | A persistent identity on one server. Multiple devices can use the same account. |
@@ -39,5 +39,5 @@ A **subscription** would express interest in a group or thread. Membership deter
 - The server generates server, account, group and membership IDs. Each is a case-sensitive string of 1–64 ASCII letters, digits, underscores or hyphens. Use random, collision-resistant values. IDs are immutable and must never be reassigned. Avoid exposing counters that reveal other groups' activity.
 - Clients generate [article IDs](reader/articles.md) independently. Treat every ID as data. Knowing an ID grants no access.
 - Keep server identity separate from the address, certificate, public key and display name. Preserve IDs during key rotation, restore and relocation. A separately operated copy must receive a new server ID.
-- Keep private client state under the server ID and account ID. Within that scope, associate cached articles and cursors with the group and membership IDs. Bind credentials separately to the enrolled endpoint, including the discovery URL and selected HTTPS base path. A matching public ID alone cannot authorize a move.
+- Keep private client state under the server ID and account ID. Within that scope, associate cached articles and cursors with the group and membership IDs. Bind credentials separately to the enrolled endpoint, including transport, host and port, plus discovery URL and base path for HTTPS. A matching public ID alone cannot authorize a move.
 - An account is represented by `{"id":"u2","name":"Ada"}`. Display names may repeat. Show the account ID when ambiguity matters. Only the authenticated account ID establishes local authorship.

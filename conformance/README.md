@@ -8,9 +8,19 @@ From the [draft root](../README.md), run the following with Python 3.
 python3 conformance/check.py -v
 ```
 
-The checker tests version selection and rejects unsafe base paths offline. It reads the [worked exchange](../examples/private-group.md) directly. It parses the HTTP examples and JSON blocks, follows the issued IDs and cursors, reconstructs the thread and checks Ada's unread list. It checks the duplicate reply, both devices' results after revocation and a delayed publication after readmission. It also checks the [federation exchange](../examples/federation.md) against the companion draft and [signing vector](testdata/federation.json), including the canonical record hash. This offline check makes no network requests. Signature and TLS verification run separately.
+The checker tests version selection and rejects unsafe base paths offline. It compares the [core exchange](../examples/line.md) to the [HTTPS mapping](../examples/private-group.md). It parses the HTTP examples and JSON blocks, follows the issued IDs and cursors, reconstructs the thread and checks Ada's unread list. It checks the duplicate reply, both devices' results after revocation and a delayed publication after readmission. It also checks the [federation exchange](../examples/federation.md) against the companion draft and [signing vector](testdata/federation.json), including the canonical record hash. This offline check makes no network requests. Signature and TLS verification run separately.
 
 ## Try the line protocol
+
+Use Python 3.10 or later with assertions enabled. Run [line.py](line.py) against a **disposable** installation. It creates accounts, groups, memberships and articles. Supply the operator's trusted host, port and CA certificate. Pipe a temporary owner token on standard input. This test opens only native TCP/TLS connections.
+
+```sh
+python3 conformance/line.py nntp://127.0.0.1:7443 --ca cert.pem < owner-token
+```
+
+The test exercises the same cases as the HTTPS check, including revocation, readmission and delayed writes. It uses the shared suite's method and path names internally to select commands.
+
+### Check both interfaces
 
 The offline checker also checks the [line protocol retry transcript](../examples/native.md). For a live test, enable both listeners on a **disposable** board and explicitly authorize both endpoints to receive the same temporary owner token. The [independent client](native.py) needs Python 3.9 or later with TLS 1.3. The addresses below are examples. The test client uses `nntp://HOST:PORT` for the line protocol endpoint and requires an explicit port. It creates a private group and article and leaves them on the server.
 
@@ -30,7 +40,7 @@ The Python check covers the main exchange. Also try a dropped upload, an expired
 
 ## Try federation locally
 
-Run from the repository root with Go 1.25 or later. The [test](federation_test.go) uses only the Go standard library and temporary loopback HTTPS listeners. It creates no accounts and contacts no remote service.
+Run from the repository root with Go 1.25 or later. The [test](federation_test.go) uses only the Go standard library and temporary loopback TCP listeners with mutually authenticated TLS. It checks peer identity, isolation from reader commands, PULL and counted FETCH replies. It creates no accounts and contacts no remote service.
 
 ```sh
 go test -v conformance/federation_test.go
@@ -56,6 +66,8 @@ These checks use synthetic in-memory peers, fixed inputs and a limited JSON subs
 - **F9.** Rotate keys, revoke a signer and try a downgrade. Test malformed JSON, size limits and cross-language canonicalization. Run the [companion experiment](../ietf/draft-borror-nntp3-federation-01.md) between independent implementations.
 
 ## Exercise a live server
+
+This section applies when the server offers HTTPS.
 
 [live.py](live.py) is a small independent Python 3 client. Point it only at the discovery URL of a **disposable** Draft 0.2 installation. It creates groups, a guest account, memberships and articles that remain on the server. Pass the operator's token on stdin. The certificate must be trusted for the supplied origin.
 
@@ -88,7 +100,7 @@ The probe covers key agreement only. It uses classical certificate authenticatio
 
 ## Try independent implementations
 
-Use a disposable installation, an operator-issued owner session and a trusted HTTPS discovery URL. Disable access to outside services. Use independently written clients for the owner and guest. Repeat with the clients swapped where their features permit. Use the real values each server returns. The short tokens and IDs in the example are placeholders.
+Use a disposable installation, an operator-issued owner session and the trusted host, port and certificate configuration. Disable access to outside services. Use independently written clients for the owner and guest. Repeat with the clients swapped where their features permit. Use the real values each server returns. The short tokens and IDs in the example are placeholders.
 
 Record the server and client versions, case ID, observed result and any rule the implementer had to guess. Keep credentials and private data out of reports. Distinguish **pass**, **fail** and **untested**. Record transport policy tests separately.
 
@@ -96,13 +108,13 @@ Record the server and client versions, case ID, observed result and any rule the
 
 | ID | Exercise | Expected result |
 | --- | --- | --- |
-| G1 | Discover anonymously, then call `GET /groups` without a session. | Discovery contains only the public fields. Listing returns `401` with a Bearer challenge. |
+| G1 | Discover anonymously, then call `GROUPS` without a session. | Discovery contains only the public fields. Listing returns `401` with a Bearer challenge. |
 | G2 | Create two groups with the same name. Admit the guest to only one. | Distinct IDs. The guest sees one group. Looking up the other behaves like looking up a nonexistent ID. |
 | G3 | Redeem one invitation concurrently from two new clients. Repeat with expired and withdrawn invitations. | One account and membership activated. All other attempts get `400 invalid_invite`. |
 | G4 | Join another group as an existing account with a reader grant. Try to post, invite and list members. | Same account ID, two memberships. Reading and personal flags work. All three privileged operations return `403`. |
 | G5 | Revoke one session, then disable the account. Reuse open connections. | The revoked session immediately gets `401`. Disabling the account ends access on every device. Other accounts are unaffected. |
 | G6 | Change the discovered server ID or advertise only an unknown version. | The client stops before sending any token, invitation, queued write or cached cursor. |
-| G7 | Advertise different base paths and extensions for two versions. Try a full URL, a double slash and a dot segment as the base path. | Only 0.2 capabilities apply. Invalid paths stop the client before credentials. |
+| G7 · HTTPS | Advertise different base paths and extensions for two versions. Try a full URL, a double slash and a dot segment as the base path. | Only 0.2 capabilities apply. Invalid paths stop the client before credentials. |
 | G8 | Redeem invitations into two groups with identical names using both account forms. | Each result includes its own `group` with the promised `membershipID` and role. Only a new account receives a token. |
 
 ### Articles and synchronization
@@ -124,7 +136,7 @@ Use two active devices, one queued article and a cached page. Keep a second memb
 
 | ID | Exercise | Expected result |
 | --- | --- | --- |
-| R1 | Remove the first membership. List groups, fetch a saved URL, request the next page and retry a previously successful publish. | The group vanishes. All three group requests return the same `404 not_found`. The other group still works. |
+| R1 | Remove the first membership. List groups, retrieve an article by saved ID, request the next page and retry a previously successful publish. | The group vanishes. All three group requests return the same `404 not_found`. The other group still works. |
 | R2 | Race a post against removal. | Either the post committed under the valid grant before removal, or it failed. No commit under the revoked grant is possible. |
 | R3 | Deliver an old response to the client after it learned of removal. | The view stays empty. No stale response revives the cache or triggers a queued write. |
 | R4 | Disconnect before the new group list finishes. | The client retains the last complete view. A partial response cannot prove loss of membership. |
@@ -137,7 +149,7 @@ Run positive cases for extensions present in discovery. Repeat the reader tests 
 | ID | Exercise | Expected result |
 | --- | --- | --- |
 | F1 | Upload the wrong bytes, then the correct bytes twice. Try publishing the hash as another writer. | Digest mismatch fails. Both correct uploads return `204`. The other writer gets `409 upload_required`. |
-| F2 | Fetch a referenced file, try the same hash under an unrelated article, remove the membership and retry the original URL. | Only the first request succeeds. Later requests return `404`. |
+| F2 | Fetch a referenced file, try the same hash under an unrelated article, remove the membership and retry the original download. | Only the first request succeeds. Later requests return `404`. |
 | F3 | Return corrupted bytes or a different length. Try saving over an existing path. | No unverified file is published. Existing files are untouched. |
 | W1 | Post between completing sync and a long poll. | A sync with `wait` returns a normal page containing the article immediately. |
 | W2 | Change another reader's flags, then withdraw the waiting membership. | No positive update for another reader's activity. The held request ends with `404`. |
@@ -150,10 +162,10 @@ Use the [security chapter](../specification/security.md) to determine which case
 
 | ID | Exercise | Expected result |
 | --- | --- | --- |
-| T1 · Core | Attempt cleartext, TLS 1.2, an untrusted certificate, a name mismatch and a redirect. | No token, invitation or article travels over an unacceptable connection or to the redirect target. No request uses early data. |
-| T2 · Core | Rotate the TLS key and certificate under a trusted issuer for the same origin. | Server, account, group and article IDs are unchanged. Old threads and saved links still work. |
+| T1 · Core | Attempt cleartext, TLS 1.2, an untrusted certificate, a name mismatch and (on HTTPS) a redirect. | No token, invitation or article travels over an unacceptable connection or to the redirect target. No request uses early data. |
+| T2 · Core | Rotate the TLS key and certificate under a trusted issuer for the same endpoint. | Server, account, group and article IDs are unchanged. Old threads and saved links still work. |
 | T3 · Hybrid | Require hybrid agreement at both endpoints. Try a fresh connection and resumption. | Each accepted connection uses a fresh `X25519MLKEM768` exchange. A full handshake in place of resumption is acceptable. Record certificate authentication separately. |
-| T4 · Hybrid | Pair a strict client with a classical-only server, then reverse the roles. Try reusing a weaker connection. | No HTTP requests are accepted under the weaker negotiation. The client does not retry with weaker policy. |
+| T4 · Hybrid | Pair a strict client with a classical-only server, then reverse the roles. Try reusing a weaker connection. | No application requests are accepted under the weaker negotiation. The client does not retry with weaker policy. |
 | T5 · Hybrid | Terminate TLS at a proxy with a classical-only network hop to the backend. | The deployment fails the full-route hybrid policy even if the first hop passes. |
 
 No implementation results are asserted by this document.

@@ -1,4 +1,6 @@
-# A private conversation
+# A private conversation over HTTPS
+
+See the [same conversation over TCP/TLS](line.md) for the core exchange.
 
 Nathan runs a server at `https://board.example`. Ada brings her own reader. They organize a garden workday. Follow the IDs across requests to see what each device needs to remember.
 

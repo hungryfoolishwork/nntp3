@@ -18,7 +18,7 @@ For this draft, the common group for implementations offering this policy is `X2
 
 **Requirements when the policy is selected**
 
-1. Configure it locally before connecting, including on the first visit. Restrict the TLS endpoint to the required group. A client must enforce it before sending any HTTP request, including discovery. A server must refuse connections that cannot satisfy it. An HTTP response arrives too late to establish this property.
+1. Configure it locally before connecting, including on the first visit. Restrict the TLS endpoint to the required group. A client must enforce it before sending any application data, including discovery. A server must refuse connections that cannot satisfy it. A response arrives too late to establish this property.
 2. Require fresh hybrid key agreement on every connection, including resumed sessions. Disable resumption where that cannot be enforced. Do not reuse a connection opened under weaker settings. Early data remains disabled.
 3. On unsupported platforms or an unacceptable negotiation, stop and report the policy failure. Never retry with weaker settings. A client that cannot control or verify the handshake cannot claim enforcement. An ordinary browser may need the operator to enforce this at the TLS endpoint.
 4. If a proxy terminates TLS, it is trusted with plaintext. Protect every subsequent network hop under the same policy before claiming coverage for the entire route. Inventory peer, media and backup connections separately.

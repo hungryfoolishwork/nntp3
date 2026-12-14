@@ -4,6 +4,7 @@
 package federation
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -16,10 +17,10 @@ import (
 	"io"
 	"math/big"
 	"net"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -208,10 +209,10 @@ func (r *replica) accept(supplier string, p page) bool {
 }
 
 type peer struct {
-	name   string
-	cert   tls.Certificate
-	server *httptest.Server
-	mu     sync.Mutex
+	name     string
+	cert     tls.Certificate
+	listener net.Listener
+	mu       sync.Mutex
 	// Each peer has at most one grant per shared group, with a generation.
 	grants  map[[2]string]int
 	history []envelope
@@ -258,21 +259,87 @@ func network(t *testing.T) (*peer, *peer, *peer) {
 		pins[digest(p.cert.Leaf.Raw)] = p.name
 	}
 	for _, p := range peers {
-		p.server = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			name := pins[digest(req.TLS.PeerCertificates[0].Raw)]
-			if name == "" || req.TLS.DidResume || req.TLS.CurveID != tls.X25519MLKEM768 {
-				t.Error("peer policy")
-				return
-			}
-			p.serve(name, w, req)
-		}))
 		cfg := transport(p.cert)
 		cfg.ClientAuth, cfg.ClientCAs = tls.RequireAndVerifyClientCert, roots
-		p.server.TLS = cfg
-		p.server.StartTLS()
-		t.Cleanup(p.server.Close)
+		p.listener = must(tls.Listen("tcp", "127.0.0.1:0", cfg))
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			for {
+				c, err := p.listener.Accept()
+				if err != nil {
+					return
+				}
+				p.session(c.(*tls.Conn), pins)
+			}
+		}()
+		t.Cleanup(func() { p.listener.Close(); <-done })
 	}
 	return peers[0], peers[1], peers[2]
+}
+
+func (p *peer) session(c *tls.Conn, pins map[string]string) {
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(5 * time.Second))
+	if c.Handshake() != nil {
+		return
+	}
+	state := c.ConnectionState()
+	name := pins[digest(state.PeerCertificates[0].Raw)]
+	if name == "" || state.DidResume || state.CurveID != tls.X25519MLKEM768 {
+		return
+	}
+	io.WriteString(c, "200 NNTP3 ready\r\n")
+	reader := bufio.NewReaderSize(c, 4104)
+	ready := false
+	for {
+		line, err := reader.ReadSlice('\n')
+		if err == bufio.ErrBufferFull {
+			failure(c, 413, "too_large")
+			return
+		}
+		if err != nil {
+			return
+		}
+		text := strings.TrimSuffix(strings.TrimSuffix(string(line), "\n"), "\r")
+		if text == "QUIT" {
+			io.WriteString(c, "205 Goodbye\r\n")
+			return
+		}
+		if !ready {
+			id, ok := strings.CutPrefix(text, "PEER 0.2 ")
+			if !ok || id == "" || strings.Contains(id, " ") {
+				failure(c, 400, "invalid_request")
+				return
+			}
+			if id != name {
+				failure(c, 404, "not_found")
+				return
+			}
+			fmt.Fprintf(c, "200 {\"serverID\":%q,\"protocol\":%q}\r\n", p.name, version)
+			ready = true
+			continue
+		}
+		verb, obj, ok := strings.Cut(text, " ")
+		if !ok || (verb != "PULL" && verb != "FETCH") {
+			failure(c, 400, "invalid_request")
+			return
+		}
+		if len(obj) > 4096 {
+			failure(c, 413, "too_large")
+			return
+		}
+		var q request
+		if json.Unmarshal([]byte(obj), &q) != nil || q.Protocol != version {
+			failure(c, 400, "invalid_request")
+			continue
+		}
+		p.serve(name, c, verb, q)
+	}
+}
+
+func failure(w io.Writer, status int, reason string) {
+	fmt.Fprintf(w, "%d {\"error\":%q}\r\n", status, reason)
 }
 
 type request struct {
@@ -284,25 +351,12 @@ type request struct {
 	SHA256        string `json:"sha256,omitempty"`
 }
 
-func (p *peer) serve(name string, w http.ResponseWriter, req *http.Request) {
+func (p *peer) serve(name string, w io.Writer, verb string, q request) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	fail := func(status int, reason string) {
-		w.WriteHeader(status)
-		json.NewEncoder(w).Encode(map[string]string{"error": reason})
-	}
-	var q request
-	if req.Method != "POST" || req.Header.Get("Content-Type") != "application/json" ||
-		req.Header.Get("Authorization") != "" || req.Header.Get("Cookie") != "" ||
-		json.NewDecoder(http.MaxBytesReader(w, req.Body, 4096)).Decode(&q) != nil || q.Protocol != version {
-		fail(400, "invalid_request")
-		return
-	}
 	g := p.grants[[2]string{name, q.SharedGroupID}]
 	if g == 0 || (q.SharedGroupID != public && (q.SharedGroupID != restricted || !slices.Contains(roster, name))) {
-		fail(404, "not_found")
+		failure(w, 404, "not_found")
 		return
 	}
 	var feed []envelope
@@ -311,19 +365,18 @@ func (p *peer) serve(name string, w http.ResponseWriter, req *http.Request) {
 			continue
 		}
 		feed = append(feed, e)
-		if req.URL.Path == "/file" && e.id() == q.ID {
+		if verb == "FETCH" && e.id() == q.ID {
 			files, _ := e.article()["attachments"].([]map[string]any)
 			for _, file := range files {
 				if file["sha256"] == q.SHA256 && q.SHA256 == digest([]byte("abc")) {
-					w.Header().Set("Content-Type", "application/octet-stream")
-					io.WriteString(w, "abc")
+					io.WriteString(w, "200 BYTES 3\r\nabc")
 					return
 				}
 			}
 		}
 	}
-	if req.URL.Path != "/pull" {
-		fail(404, "not_found")
+	if verb != "PULL" {
+		failure(w, 404, "not_found")
 		return
 	}
 	cursor := func(i int) string {
@@ -335,7 +388,7 @@ func (p *peer) serve(name string, w http.ResponseWriter, req *http.Request) {
 			i++
 		}
 		if i > len(feed) {
-			fail(409, "reset")
+			failure(w, 409, "reset")
 			return
 		}
 	}
@@ -343,34 +396,81 @@ func (p *peer) serve(name string, w http.ResponseWriter, req *http.Request) {
 		q.Limit = 8
 	}
 	if q.Limit < 1 || q.Limit > 16 {
-		fail(400, "invalid_request")
+		failure(w, 400, "invalid_request")
 		return
 	}
 	end := min(i+q.Limit, len(feed))
-	json.NewEncoder(w).Encode(page{version, q.SharedGroupID, append([]envelope{}, feed[i:end]...), cursor(end), end < len(feed)})
+	fmt.Fprintf(w, "200 %s\r\n", encoded(page{version, q.SharedGroupID, append([]envelope{}, feed[i:end]...), cursor(end), end < len(feed)}))
 }
 
-func (p *peer) post(t *testing.T, supplier *peer, q request, status int) []byte {
+func (p *peer) connect(t *testing.T, supplier *peer) (*tls.Conn, *bufio.Reader) {
 	t.Helper()
 	cfg := transport(p.cert)
 	cfg.RootCAs = x509.NewCertPool()
 	cfg.RootCAs.AddCert(supplier.cert.Leaf)
-	tr := &http.Transport{TLSClientConfig: cfg, DisableCompression: true}
-	defer tr.CloseIdleConnections()
-	client := http.Client{Transport: tr, Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	path, media := "/pull", "application/json"
-	if q.ID != "" {
-		path = "/file"
-		if status == 200 {
-			media = "application/octet-stream"
-		}
+	c := must(tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", supplier.listener.Addr().String(), cfg))
+	c.SetDeadline(time.Now().Add(5 * time.Second))
+	state := c.ConnectionState()
+	r := bufio.NewReader(io.LimitReader(c, (16<<20)+1024))
+	if !supplier.cert.Leaf.Equal(state.PeerCertificates[0]) || state.DidResume || state.CurveID != tls.X25519MLKEM768 || must(r.ReadString('\n')) != "200 NNTP3 ready\r\n" {
+		c.Close()
+		t.Fatal("wrong peer, key agreement or greeting")
 	}
-	res := must(client.Post(supplier.server.URL+path, "application/json", bytes.NewReader(encoded(q))))
-	defer res.Body.Close()
-	body := must(io.ReadAll(io.LimitReader(res.Body, 16777217)))
-	if len(body) > 16777216 || !supplier.cert.Leaf.Equal(res.TLS.PeerCertificates[0]) || res.StatusCode != status ||
-		res.Header.Get("Cache-Control") != "no-store" || res.Header.Get("Content-Type") != media {
-		t.Fatalf("%s to %s: unexpected response %s %s", p.name, supplier.name, res.Status, body)
+	return c, r
+}
+
+func TestPeerIsolation(t *testing.T) {
+	a, b, _ := network(t)
+	for _, probe := range []struct{ cmd, expected string }{
+		{"HELLO 0.2", "400 {\"error\":\"invalid_request\"}"},
+		{"AUTH reader", "400 {\"error\":\"invalid_request\"}"},
+		{"PULL {}", "400 {\"error\":\"invalid_request\"}"},
+		{"PEER 0.2 cedar", "404 {\"error\":\"not_found\"}"},
+	} {
+		c, r := b.connect(t, a)
+		fmt.Fprintf(c, "%s\r\n", probe.cmd)
+		if got := must(r.ReadString('\n')); got != probe.expected+"\r\n" {
+			t.Fatalf("unexpected peer reply %q", got)
+		}
+		if _, err := r.ReadByte(); err != io.EOF {
+			t.Fatal("expected connection close")
+		}
+		c.Close()
+	}
+}
+
+func (p *peer) exchange(t *testing.T, supplier *peer, q request, status int) []byte {
+	t.Helper()
+	c, r := p.connect(t, supplier)
+	defer c.Close()
+	fmt.Fprintf(c, "PEER 0.2 %s\r\n", p.name)
+	var got struct{ ServerID, Protocol string }
+	hello, ok := strings.CutPrefix(must(r.ReadString('\n')), "200 ")
+	if !ok || json.Unmarshal([]byte(hello), &got) != nil || got.ServerID != supplier.name || got.Protocol != version {
+		t.Fatalf("unexpected PEER reply %q", hello)
+	}
+	verb := "PULL"
+	if q.ID != "" {
+		verb = "FETCH"
+	}
+	fmt.Fprintf(c, "%s %s\r\n", verb, encoded(q))
+	line := must(r.ReadString('\n'))
+	payload, ok := strings.CutPrefix(strings.TrimSuffix(line, "\r\n"), strconv.Itoa(status)+" ")
+	if !ok || len(line) > 16777218 || !strings.HasSuffix(line, "\r\n") {
+		t.Fatalf("bad response %q", line)
+	}
+	body := []byte(payload)
+	if status == 200 && verb == "FETCH" {
+		size := must(strconv.Atoi(strings.TrimPrefix(payload, "BYTES ")))
+		if size < 0 || size > 16777216 || payload != "BYTES "+strconv.Itoa(size) {
+			t.Fatal("invalid file frame")
+		}
+		body = make([]byte, size)
+		must(io.ReadFull(r, body))
+	}
+	io.WriteString(c, "QUIT\r\n")
+	if must(r.ReadString('\n')) != "205 Goodbye\r\n" {
+		t.Fatal("invalid terminator")
 	}
 	if status != 200 {
 		reason := map[int]string{404: "not_found", 409: "reset"}[status]
@@ -383,7 +483,7 @@ func (p *peer) post(t *testing.T, supplier *peer, q request, status int) []byte 
 
 func (p *peer) pull(t *testing.T, supplier *peer, sharedGroupID, since string) page {
 	t.Helper()
-	body := p.post(t, supplier, request{Protocol: version, SharedGroupID: sharedGroupID, Since: since, Limit: 1}, 200)
+	body := p.exchange(t, supplier, request{Protocol: version, SharedGroupID: sharedGroupID, Since: since, Limit: 1}, 200)
 	var result page
 	if err := json.Unmarshal(body, &result); err != nil || len(result.Records) > 1 {
 		t.Fatalf("bad page %s", body)
@@ -450,7 +550,7 @@ func TestPrivateGrantsAndFiles(t *testing.T) {
 	first := b.pull(t, a, restricted, "")
 	r := newReplica("bravo", restricted)
 	file := request{Protocol: version, SharedGroupID: restricted, ID: id, SHA256: sum}
-	data := b.post(t, a, file, 200)
+	data := b.exchange(t, a, file, 200)
 	if len(data) != 3 || digest(data) != sum || !r.accept("alpha", first) {
 		t.Fatal("private direct delivery")
 	}
@@ -472,22 +572,22 @@ func TestPrivateGrantsAndFiles(t *testing.T) {
 	// Even a public peer cannot fetch a blob referenced only in a private group.
 	probe := file
 	probe.SharedGroupID = public
-	c.post(t, b, probe, 404)
+	c.exchange(t, b, probe, 404)
 	wrong := file
 	wrong.ID = replyID
-	b.post(t, a, wrong, 404)
-	c.post(t, b, file, 404)
-	c.post(t, b, request{Protocol: version, SharedGroupID: restricted, Since: first.Cursor}, 404)
-	c.post(t, b, request{Protocol: version, SharedGroupID: public, Since: first.Cursor}, 409)
+	b.exchange(t, a, wrong, 404)
+	c.exchange(t, b, file, 404)
+	c.exchange(t, b, request{Protocol: version, SharedGroupID: restricted, Since: first.Cursor}, 404)
+	c.exchange(t, b, request{Protocol: version, SharedGroupID: public, Since: first.Cursor}, 409)
 	if len(c.pull(t, b, public, "").Records) != 0 {
 		t.Fatal("private history leaked")
 	}
 	a.grant("bravo", restricted, 0)
 	old := request{Protocol: version, SharedGroupID: restricted, Since: first.Cursor}
-	b.post(t, a, old, 404)
-	b.post(t, a, file, 404)
+	b.exchange(t, a, old, 404)
+	b.exchange(t, a, file, 404)
 	a.grant("bravo", restricted, 2)
-	b.post(t, a, old, 409)
+	b.exchange(t, a, old, 409)
 	delete(r.cursors, "alpha")
 	if !r.accept("alpha", b.pull(t, a, restricted, "")) || len(r.changes) != 1 {
 		t.Fatal("reset duplicated an article")

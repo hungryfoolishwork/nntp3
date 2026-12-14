@@ -1,5 +1,5 @@
 %%%
-title = "NNTP 3.0: Private Threaded Discussion over HTTPS"
+title = "Network News Transfer Protocol 3.0 (NNTP 3.0)"
 abbrev = "NNTP 3.0"
 ipr = "trust200902"
 date = 2026-12-14T00:00:00Z
@@ -28,8 +28,8 @@ This document describes a client-server protocol for private, threaded
 discussions on an independently operated server. An operator can admit
 readers to individual groups without a public directory or an external
 identity provider. Readers can switch applications, synchronize several
-devices, and read downloaded articles offline. The protocol uses HTTP
-over TLS and JSON. Optional extensions support file attachments and
+devices, and read downloaded articles offline. The protocol uses line commands
+over TCP with TLS and JSON objects. Optional extensions support file attachments and
 waiting for changes. The experiment tests whether independently developed
 clients and servers agree on access revocation, safe retries, and private
 reading state. The project name, NNTP 3.0, reflects the influence of the
@@ -65,7 +65,7 @@ document neither assigns such a version nor updates or obsoletes
 this protocol through an NNTP connection. A gateway would need a
 separate specification.
 
-The project name is NNTP 3.0. The discovery string for the protocol
+The project name is NNTP 3.0. The wire version for the protocol
 described here is `0.2`. The Internet-Draft revision is a separate
 editorial identifier.
 
@@ -76,6 +76,11 @@ The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT",
 "OPTIONAL" in this document are to be interpreted as described in BCP 14
 [@!RFC2119] [@!RFC8174] when, and only when, they appear in all capitals,
 as shown here.
+
+The baseline for interoperability is the command protocol over TCP
+with TLS defined here. A conforming server **MUST** offer that
+protocol. Optional HTTPS access and selective federation are separate
+experiments. A private server needs neither a web service nor peers.
 
 A server **MUST** implement all core operations. A client **MAY** implement a
 subset, such as reading without group administration. It **MUST** follow
@@ -113,98 +118,122 @@ of summaries. It cannot authenticate a request.
 
 A client **MUST** partition stored private state by server ID and account
 ID, and group data by group ID and membership ID within that partition.
-Credentials are also bound to the enrolled discovery URL and selected
-HTTPS base path. In particular,
-a new membership in a familiar group starts with a new local view.
+Bind credentials to the enrolled transport, host, port and server ID.
+A change requires explicit enrollment. A new membership in a familiar
+group starts with a new local view.
 
-# Transport and discovery
+# Connection and session {#session}
 
-## Provisioning and resource locations {#locations}
+## Provisioning
 
-An operator supplies a trusted HTTPS discovery URL and trust
-configuration. An example deployment uses these two locations.
-
-```
-Discovery    https://board.example/nntp3/discovery
-API base     https://board.example/nntp3/0.2
-```
-
-The discovery URL and advertised base path **MUST** use paths composed
-of one or more slash-prefixed segments. Each segment matches
-`[A-Za-z0-9_-][A-Za-z0-9._-]*` in its entirety. No user information,
-authority within a path, escapes, empty segments, query, or fragment
-are allowed. This permits deployment below an operator-selected path
-following [@RFC8820] and Section 4.4 of [@RFC9205]. No well-known
-URI [@RFC8615] is assumed.
-
-Use the discovery origin. Append each operation suffix directly to
-the selected base path. In this example `GET /me` addresses
-`https://board.example/nntp3/0.2/me`. Replace `{g}`, `{m}`, `{id}`,
-and `{sha256}` with a group ID, membership ID, article ID, and file
-digest respectively. Paths are case sensitive. Do not append a
-slash or query string. When supporting the older 0.1 deployment,
-serve its incompatible discovery document on a separate path.
+The operator provides the hostname or IP address, the TCP port and
+the certificate trust configuration. No default port is defined.
+Provision each endpoint explicitly. A server ID in an anonymous
+response cannot authorize sending a secret to a different endpoint.
 
 ## Connecting {#connecting}
 
-Use HTTPS [@!RFC9110]. Endpoints **MUST** support HTTP/1.1 [@!RFC9112]
-and TLS 1.3 [@!RFC9846]. They **MAY** negotiate later versions. Every
-connection, including discovery, **MUST** use TLS 1.3 or later, consistent
-with [@RFC9852]. Verify the server certificate and service identity
-[@!RFC9525] using the configured trust anchors. A private operator can
-provide a private trust anchor. Complete the handshake before sending
-any request. Endpoints **MUST** disable TLS early data for all operations.
+Use TCP with TLS 1.3 [@!RFC9846] or later from the first octet.
+Support TLS 1.3. Verify the chain and the intended server identity
+[@!RFC9525] before reading the greeting. Disable TLS early data.
+Apply (#hybrid) where required before exchanging application data.
+A client **MUST NOT** probe in cleartext, negotiate a TLS upgrade
+inside the protocol or fall back automatically to a different
+transport after any failure.
 
-A client **MUST NOT** follow redirects, forward credentials to a different
-origin, or fall back to cleartext or traditional NNTP. A connection
-cannot supply authorization for a later request. A client enforcing
-hybrid key agreement applies the policy in (#hybrid) before discovery.
+## Opening exchange
 
-## Discovering capabilities
+After the handshake, the server sends the exact greeting below.
 
-Send a GET to the discovery URL without credentials. A successful
-response has status 200 and exactly the following public fields.
+~~~
+200 NNTP3 ready
+~~~
 
-```json
-{
-  "serverID": "s1",
-  "versions": {
-    "0.2": {
-      "basePath": "/nntp3/0.2",
-      "extensions": ["attachments-2", "sync-wait-1"]
-    }
-  }
-}
-```
+To begin a session the client sends `HELLO 0.2`. The success response is
+200 with `serverID` and a `versions` map. Require the `0.2` entry
+and its `extensions` array of distinct strings. The only public
+fields are `serverID` and `versions`. The native `0.2` entry contains
+only `extensions`. Ignore other versions and unknown extensions. Advertise only extensions usable on this
+connection. Use only advertised extensions. For example,
 
-The `serverID` identifies the installation. The `versions` object
-maps exact version strings to capabilities. A client **MUST** require
-an entry for `0.2` with a valid `basePath` and an `extensions` array
-of distinct strings. Ignore other versions. A core-only server
-supplies an empty array. Use only extensions advertised for the
-selected version and explicitly requested by the client. Ignore
-unknown names. Discovery **MUST NOT** disclose names, membership
-counts, or activity, or override local security policy.
+~~~
+200 {"serverID":"s","versions":{"0.2":{"extensions":[]}}}
+~~~
 
-Repeat discovery on reconnect. Stop on missing or malformed required
-data. A changed discovery URL, selected base path, or server ID
-requires explicit enrollment before any invitation, token, cursor,
-or queued write is sent. A matching ID alone cannot authorize a move.
+An empty array advertises a core-only listener. No group, account or
+activity information is exposed. A missing or incorrect greeting,
+unsupported version,
+invalid discovery object or unexpected server ID requires the client
+to stop before sending a token, invitation, cursor or publication.
+Repeat discovery on each new connection.
 
-## Message format
+## Authorization
 
-Except for discovery and new-account redemption, send
-`Authorization: Bearer TOKEN` on every request. Use the Bearer
-credentials syntax in Section 2.1 of [@!RFC6750]. The server issues
-the tokens. This protocol does not define an OAuth grant flow.
-Do not use cookies, URLs, or cursors for authentication.
+After discovery the client is anonymous. `AUTH token` supplies one
+session token with the bearer credentials syntax of Section 2.1 of [@!RFC6750]. Omit the
+Bearer scheme name. The token contains at most 4096 ASCII octets.
+An accepted AUTH returns 200 with the result of `ME`, including
+`account` and `canCreateGroups`. Check the account and expected
+server before using saved data. An invalid session returns 401
+`unauthorized` and closes the connection.
 
-Request and response bodies are UTF-8 JSON objects [@!RFC8259] with
-`Content-Type: application/json`, except for the binary transfers
-in (#attachments). GET and DELETE carry no request body. A 204
-response carries no content. All responses, including errors, **MUST**
-include `Cache-Control: no-store` [@!RFC9111]. Readers manage offline
-copies explicitly in private application storage.
+AUTH binds the token to subsequent commands on this connection.
+The server **MUST** revalidate the session, current account and
+applicable membership for every operation, including each access
+check during a wait. An open connection cannot prolong a grant.
+A second AUTH while authenticated yields 400 `invalid_request`
+and closes the connection.
+
+`JOIN object` can be sent anonymously to redeem an invitation for a
+new account. The 201 response contains `account`, the activated
+`group`, `token` and `expires`. The connection remains anonymous until AUTH succeeds.
+When authenticated, JOIN operates on the current account and returns
+200 with the account and activated group on success. A failed
+authentication **MUST NOT** be retried as an anonymous join. Except for HELLO, anonymous JOIN and QUIT, operations
+other than AUTH require a current session.
+
+`LOGOUT` revokes the session on every transport, returns 204 and
+restores the anonymous state. `QUIT` is valid after the greeting
+in any state. The server sends `205 Goodbye` and closes. QUIT, EOF
+and timeouts do not revoke the token. A client can simply close a
+connection without sending QUIT.
+
+# Framing {#frames}
+
+Commands and responses alternate. Send exactly one request and read
+the complete response before the next request. There is no command
+pipelining, unsolicited notification or multiplexing. A server
+**MUST** process any buffered commands in order. A reader can open
+a separate connection for waiting.
+
+Send UTF-8 lines terminated by CRLF. Receivers also accept a single
+LF as the terminator. Embedded CR, LF and NUL are forbidden. Use
+uppercase command names and one ASCII space between arguments.
+There is no leading or trailing space outside a JSON argument. Each
+positional argument is a single token. The final JSON argument,
+where specified, starts with an opening brace and occupies the rest
+of the line. Encode newlines inside strings as JSON escapes.
+
+Use JSON [@!RFC8259]. A JSON argument can use
+at most 524288 octets. The entire command line can use at most
+524544 octets. The entire response line can use at most 16777216
+octets. Line limits exclude the terminator. Enforce limits while
+reading. Use compact JSON when needed. A server unable to fit a
+complete response returns 413 `too_large`. Never truncate an object
+or advance a cursor based on an incomplete response.
+
+A response begins with three ASCII decimal digits. The greeting,
+QUIT response and binary download header have the literal formats
+specified here. For status 204 send only the digits and terminator.
+All other responses have one space followed by exactly one JSON
+object. For errors use the core object containing only `error`.
+For example, an inaccessible group produces this line.
+
+~~~
+404 {"error":"not_found"}
+~~~
+
+## JSON objects
 
 Field names are case sensitive. Reject duplicate keys, invalid Unicode,
 incorrect types, and unknown request fields. Clients ignore unknown
@@ -225,7 +254,7 @@ An application error has a status code and an `error` string, for
 example `{"error":"not_found"}`. The following pairs apply to the
 operations defined here.
 
-| HTTP | Error | Meaning |
+| Code | Error | Meaning |
 |---|---|---|
 | 400 | invalid_request | Invalid syntax, value, or field |
 | 400 | invalid_invite | Unusable invitation |
@@ -237,12 +266,11 @@ operations defined here.
 | 409 | reset | Invalid synchronization position |
 | 409 | upload_required | Missing upload grant or size mismatch |
 | 413 | too_large | Request or field exceeds its byte limit |
-| 415 | unsupported_media_type | Wrong request media type |
-| 429 | rate_limited | Too many requests [@!RFC6585] |
+| 429 | rate_limited | Too many requests |
 | 503 | unavailable | Temporary server failure |
 
-Include `WWW-Authenticate: Bearer` on 401. For a well-formed route,
-check authentication before disclosing any resource information.
+For a well-formed command, check authentication before disclosing any
+resource information.
 Check membership before inspecting group-specific inputs or cursors
 and role before looking up protected objects. Use identical 404 bodies
 for absent and invisible objects. A rejected 4xx operation **MUST** leave
@@ -250,9 +278,80 @@ accounts, memberships, articles, and reading state unchanged.
 
 After transport failure or a 5xx response, a write may already have
 committed. Use (#retry) for publication and reconcile current state
-before repeating other writes. Honor Retry-After when present and back
-off after repeated temporary failures. A failed group listing provides
+before repeating other writes. Back off after repeated temporary
+failures. A failed group listing provides
 no evidence about membership.
+
+A command before HELLO other than QUIT, a repeated HELLO, a wrong
+version, an unknown command, invalid positional syntax or malformed
+framing yields 400 `invalid_request` and closes the connection.
+For an oversized frame return 413 `too_large` and close. For an
+incomplete transfer close without attempting to recover the next
+line. A terminal failure during an upload may prevent receipt of
+the error response. A client detecting a malformed response closes
+and discards the incomplete result.
+
+A well-framed request with invalid JSON or invalid fields returns
+the corresponding core error. Do not change the authenticated
+account on an application error. A 401 always closes the connection.
+For a 429 `rate_limited` reconnect after backing off. On 503
+`unavailable` delay and retry only operations safe to repeat.
+For an unavailable membership return 404 before reporting a stale
+cursor. If authorized again with a different membership, the old
+cursor gets 409 `reset`. Clear the old view and request a fresh
+snapshot. Never replay a pending publication under a new grant
+without explicit author approval.
+
+# Commands {#commands}
+
+The following tables give the core commands after discovery. See
+(#attachments) for the optional UPLOAD and DOWNLOAD commands.
+Arguments below are placeholders. Use the core identifiers and
+constraints. `g` is a local group ID, `m` a membership ID, `id`
+a lowercase canonical article UUIDv4, `hash` a lowercase SHA-256 digest and `n` an octet count.
+`object` is the corresponding core request body. Never infer a
+destination from a previous command or substitute a group name.
+Group operations are relative to the core group with ID `g`.
+
+## Accounts and groups
+
+| Command | Core operation | Success |
+|---|---|---|
+| AUTH token | Authenticate and identify | 200 |
+| ME | Get current account | 200 |
+| LOGOUT | Revoke current session | 204 |
+| JOIN object | Redeem an invitation | 200 or 201 |
+| GROUPS | List active memberships | 200 |
+| CREATE object | Create a private group | 201 |
+| MEMBERS g | List memberships | 200 |
+| INVITE g object | Invite a reader or writer | 201 |
+| REMOVE g m | Withdraw a grant | 204 |
+| QUIT | Close this connection | 205 |
+
+For example, `CREATE {"name":"local.garden"}` creates a private
+group. `INVITE g7 {"role":"writer"}` returns a pending membership
+and a single-use secret. The invitation carries no transport-specific
+authority. The invitee must have an independently trusted endpoint
+for the issuing server.
+
+## Articles and synchronization
+
+| Command | Core operation | Success |
+|---|---|---|
+| SYNC g | Initial empty query | 200 |
+| SYNC g object | Request a page | 200 |
+| ARTICLE g id | Retrieve a full article | 200 |
+| POST g id object | Publish or retry | 201 or 200 |
+| READ g m id true | Mark read | 204 |
+| READ g m id false | Mark unread | 204 |
+
+`SYNC g` is shorthand for `SYNC g {}`. To continue with a smaller
+page use, for example, `SYNC g7 {"since":"C1","limit":2}`.
+Use the ordinary snapshot, paging and reset rules. A cursor is bound
+to the server, account, group and membership. It is independent of
+the connection and transport. A reader using a different enrolled
+endpoint must verify the same identities and current grant before
+resuming saved work.
 
 # Accounts and group access
 
@@ -265,7 +364,7 @@ account. Sessions expire at a server-selected time. Disabling an
 account invalidates all its sessions. Re-enabling it cannot revive
 them. Authenticate every request, including on a reused connection.
 
-`GET /me` returns 200 with the authenticated account and a boolean
+`ME` returns 200 with the authenticated account and a boolean
 indicating permission to create groups.
 
 ```json
@@ -273,13 +372,13 @@ indicating permission to create groups.
 ```
 
 Verify the expected account ID before using stored data. To sign out,
-send `DELETE /session`. The server invalidates that session and returns
+send `LOGOUT`. The server invalidates that session and returns
 204. Other devices retain their sessions. The operator supplies
 replacement credentials through a trusted channel.
 
 ## Group creation and listing
 
-`POST /groups` takes `{"name":"local.garden"}`. Require
+`CREATE object` takes `{"name":"local.garden"}`. Require
 `canCreateGroups` or return 403. Names contain 1 to 128 ASCII octets.
 Each dot-separated component begins with a lowercase ASCII letter
 followed by zero or more lowercase ASCII letters, digits, or hyphens.
@@ -293,7 +392,7 @@ Return 201 with the group's ID, name, membership ID, and role.
 {"id":"g7","name":"local.garden","membershipID":"m1","role":"owner"}
 ```
 
-`GET /groups` returns 200 with a `groups` array containing one such
+`GROUPS` returns 200 with a `groups` array containing one such
 object for each of the caller's active memberships, in any order.
 Return the entire list, including `{"groups":[]}` when appropriate.
 Exclude all information about other groups.
@@ -311,7 +410,7 @@ themselves confer no access to other groups.
 
 ## Invitations and redemption
 
-Only the owner can send `POST /groups/{g}/memberships`. The body
+Only the owner can send `INVITE g object`. The body
 contains exactly one field, `role`, with value `reader` or `writer`.
 Create a pending membership and return 201.
 
@@ -323,14 +422,14 @@ Create a pending membership and return 201.
 ```
 
 Return the secret only in this response. The owner privately conveys
-the secret and trusted discovery URL to the recipient. The server
+the secret and trusted endpoint to the recipient. The server
 **MUST** impose a finite lifetime and limit attempts to redeem the secret.
 Possession suffices to claim the invitation.
 
-After discovery, the recipient sends `POST /join` to the issuing
+After discovery, the recipient sends `JOIN object` to the issuing
 server. There are two forms.
 
-* For a new account, omit Authorization and send
+* For a new account, omit AUTH and send
   `{"invite":"INVITE","name":"Ada"}`. The display name occupies 1 to
   128 UTF-8 octets, contains a non-whitespace character, and excludes
   ASCII controls and DEL. Create an account without group creation
@@ -363,7 +462,7 @@ account.
 
 ## Inspection and revocation {#revocation}
 
-Only the owner can use `GET /groups/{g}/memberships`. Return 200 with
+Only the owner can use `MEMBERS g`. Return 200 with
 a `memberships` array containing the owner, other active memberships,
 and all unexpired pending invitations. Pending entries have a null
 account. On activation, keep the ID, supply the account, and set
@@ -380,7 +479,7 @@ account. On activation, keep the ID, supply the account, and set
 }
 ```
 
-The owner sends `DELETE /groups/{g}/memberships/{m}` to withdraw a
+The owner sends `REMOVE g m` to withdraw a
 pending invitation or an active membership. Return 204 on removal,
 409 `conflict` for the owner, and 404 for an absent, expired, or
 unrelated membership.
@@ -401,7 +500,7 @@ server cannot recall a response already sent or a copy already saved.
 
 When publishing, setting a read flag, or staging an upload, a client
 **MUST** send the membership ID saved with the intended destination.
-Use `membershipID` in JSON or `{m}` in the upload path. This value is
+Use `membershipID` in POST and the positional `m` in READ and UPLOAD. This value is
 a precondition. It gives no authority.
 
 Check the session and membership first. Return 404 for a caller
@@ -421,7 +520,7 @@ Never substitute a new grant without a fresh user decision.
 
 The client generates a fresh random UUID version 4 [@!RFC9562] in
 lowercase canonical text form. Save this ID and the submission before
-transmission. An owner or writer sends `PUT /groups/{g}/articles/{id}`.
+transmission. An owner or writer sends `POST g id object`.
 Include `membershipID` as in (#binding). Choose one of these forms. An optional attachment list
 is defined in (#attachments).
 
@@ -464,7 +563,7 @@ Return 201 with the submitted ID, for example
 
 ## Retrying publication {#retry}
 
-After an uncertain result, repeat the PUT with the saved ID and
+After an uncertain result, repeat the POST with the saved ID and
 submission. Check current permissions first. The server **MUST** serialize
 all submissions for a given group and ID.
 
@@ -483,7 +582,7 @@ within its group.
 
 ## Retrieval and read state
 
-`GET /groups/{g}/articles/{id}` returns 200 with a reader view or
+`ARTICLE g id` returns 200 with a reader view or
 404 for an absent article. This example shows a second member's view.
 
 ```json
@@ -503,15 +602,14 @@ within its group.
 
 The immutable `article` and private `reader` objects are required.
 Only `reader.read` varies by membership. A summary omits only
-`article.body`. A GET never marks an article read or advances a cursor.
+`article.body`. ARTICLE never marks an article read or advances a cursor.
 When filling a cache, store the immutable body without replacing
 newer synchronized flags.
 
-A member sets their own flag with
-`PUT /groups/{g}/articles/{id}/read` and
-`{"membershipID":"m2","read":true}` or the same object with `read`
-set to false. Apply (#binding). Return 204 or, for an absent article,
-404. The last committed value wins across devices. A transition yields one change for
+A member sets their own flag with `READ g m id true` or clears it
+with `READ g m id false`. Use the literal lowercase boolean.
+Apply (#binding). Return 204 or, for an absent article, 404. The last
+committed value wins across devices. A transition yields one change for
 this membership alone. Repeating the current value succeeds silently.
 
 A client **MUST NOT** mark an article read merely because of a preview,
@@ -523,7 +621,7 @@ through synchronization before overwriting a choice on another device.
 
 ## Request and result
 
-Send `POST /groups/{g}/sync`. The core body has two optional fields.
+Send `SYNC g object`. The core body has two optional fields.
 The extension in (#wait) adds an optional `wait` field.
 Omit `since` to start a snapshot or supply the cursor from a committed
 page. The integer `limit` ranges from 1 through 100 and defaults to 50.
@@ -627,13 +725,34 @@ that cannot send the selected files **MUST** inform the author before
 submission and **MUST NOT** silently omit files. A core-only reader can
 ignore the extra response field and still render the article text.
 
+| Command | Core operation | Success |
+|---|---|---|
+| UPLOAD g m hash n | Stage one file | 204 |
+| DOWNLOAD g id hash | Fetch one attached file | 200 |
+
+Represent `n` as the shortest unsigned decimal spelling of an integer
+from 0 to 16777216 inclusive. No sign or leading zero is allowed
+except the single digit zero. The sender writes the UPLOAD command
+line and immediately follows its terminator with exactly `n` octets.
+Do not wait for an intermediate reply. A successful DOWNLOAD response
+starts with `200 BYTES n` and its terminator, followed immediately
+by exactly `n` octets. There is no trailing delimiter in either
+direction. These bytes can contain any value. An error response
+has no binary suffix.
+
+A receiver **MUST** use the same buffered input for the line and
+counted bytes. Read exactly the stated count, even when a read also
+obtains part of the next frame. Handle an empty file without waiting
+for another byte. Verify digest and length against the requested
+upload or article descriptor. Never create a grant for an incomplete
+upload. A download requires that exact article to reference the
+digest and the reader to have current access.
+
 An owner or writer computes SHA-256 [@!RFC6234] over the exact file
-octets and sends `PUT /groups/{g}/memberships/{m}/uploads/{sha256}`.
+octets and sends `UPLOAD g m hash n`.
 Check the uploader's intended membership as in (#binding). The digest is
-64 lowercase hexadecimal characters. Use
-`Content-Type: application/octet-stream`. The permitted size is 0
-through 16777216 octets. Return 413 for excess size, 415 for the
-wrong media type, or 400 `invalid_request` for a digest mismatch.
+64 lowercase hexadecimal characters. Return 413 for excess size
+or 400 `invalid_request` for a digest mismatch.
 
 After verifying the digest, record permission for this membership to
 attach those bytes. Return 204 for both new and repeated uploads.
@@ -671,12 +790,10 @@ offered. Unreferenced uploads may be collected. Removal cancels
 pending grants, which cannot transfer to a new membership.
 
 To retrieve a file, send
-`GET /groups/{g}/articles/{id}/attachments/{sha256}`.
+`DOWNLOAD g id hash`.
 Require current membership and a matching reference on this article.
 Return 404 otherwise. On integrity failure return 503 `unavailable`.
-Return 200 with the verified bytes, media type
-`application/octet-stream`, `Content-Disposition: attachment`
-[@!RFC6266], and the usual no-store directive. Retrieval leaves read
+Return 200 with the verified bytes as specified above. Retrieval leaves read
 state unchanged. Verify size and digest before exposing the bytes to
 the user. Treat names as untrusted labels, ask the user where to save,
 and prevent unintended overwrites.
@@ -685,7 +802,7 @@ and prevent unintended overwrites.
 
 A server offering long polling advertises `sync-wait-1`. After a
 committed page with `more` false, a reader can send a normal
-`POST /groups/{g}/sync` with an additional integer `wait` from
+`SYNC g object` with an additional integer `wait` from
 1 through 15 seconds, for example `{"since":"C1","wait":15}`.
 The `limit` field remains optional. A wait without `since`, an invalid
 interval, or an unadvertised wait yields 400 `invalid_request`.
@@ -746,7 +863,7 @@ of discovery. Implementations offering this policy for the experiment
 
 When the policy is enabled, restrict negotiation to that group.
 Enforce the policy during the handshake, including the first visit.
-A client **MUST** verify compliance before sending any HTTP request.
+A client **MUST** verify compliance before sending any command.
 A server **MUST** reject connections that cannot meet the policy.
 Require a fresh hybrid exchange on every connection, including resumed
 connections. Disable resumption if that condition cannot be enforced.
@@ -755,7 +872,7 @@ Do not reuse a connection established under weaker settings.
 Report an unsupported configuration or failed negotiation and stop.
 Never retry with a weaker policy. An implementation without control
 over negotiation or a way to verify the result cannot claim to
-enforce this policy. An HTTP response cannot establish the protection
+enforce this policy. A response cannot establish the protection
 of the request that elicited it. Apply the same policy to subsequent
 network hops before claiming protection for the whole route.
 
@@ -777,7 +894,7 @@ local copy until it learns about removal.
 Servers, clients, and proxies **MUST** keep tokens, invitations, article
 contents, and cursors out of logs, analytics, and error reports. A
 digest can identify a known file even when the file is private.
-Restrict access to request paths and avoid retaining identifying
+Restrict access to command logs and avoid retaining identifying
 metadata. Protect offline caches, backups, and queued submissions
 according to the sensitivity of the discussion.
 
@@ -820,7 +937,7 @@ outcomes are observable without access to the server's database.
    The final index agrees with a fresh snapshot. The other account
    sees no event or cursor movement for the private flag transition.
 4. Remove the member, then reuse a saved cursor and a known article
-   URL. Both requests yield 404. A subsequent invitation supplies a
+   ID. Both requests yield 404. A subsequent invitation supplies a
    new membership. An old cursor now yields 409 and an unsent reply
    stays private. A delayed write naming the old membership
    gets 409 `membership_changed`.
@@ -841,68 +958,27 @@ implementers before proposing another version.
 # Implementation Status
 
 This section follows [@RFC7942] and should be removed before RFC
-publication. The 0.1 experiment used the HEAT Go server and reader
-at <https://github.com/hungryfoolishwork/heat>. Its results do not
-establish interoperability for this revision. The updated examples
-and Python conformance client at
-<https://github.com/hungryfoolishwork/nntp3> target 0.2.
-Independent server tests for 0.2 remain outstanding.
+publication. The HEAT development server and reader in Go
+(<https://github.com/hungryfoolishwork/heat>) and the Python
+conformance client (<https://github.com/hungryfoolishwork/nntp3>)
+target wire version 0.2. Independent server tests remain outstanding.
 
 {backmatter}
 
 # Example of removal during synchronization
 
-This informative exchange uses the deployment in (#locations).
-The reader holds a session for Ada and has committed cursor C1 for
-membership m2 in group g7. The owner withdraws access while Ada is
-offline. Framing, Host, and other common fields are omitted. The
-short credentials stand for separate random secrets.
+In this example a reader has already authenticated to server s1.
+The symbols C and S label directions and are not part of the line.
 
-```http
-DELETE /nntp3/0.2/groups/g7/memberships/m2 HTTP/1.1
-Authorization: Bearer OWNER
+~~~
+C: SYNC g7 {"since":"C1","wait":15}
+S: 404 {"error":"not_found"}
+C: GROUPS
+S: 200 {"groups":[]}
+C: QUIT
+S: 205 Goodbye
+~~~
 
-HTTP/1.1 204 No Content
-Cache-Control: no-store
-```
-
-Ada reconnects and verifies the original server and account.
-A complete group list omits g7. If an outstanding client instead
-attempts to synchronize that group, the server checks access before
-examining the saved cursor.
-
-```http
-POST /nntp3/0.2/groups/g7/sync HTTP/1.1
-Authorization: Bearer ADA
-Content-Type: application/json
-
-{"since":"C1"}
-
-HTTP/1.1 404 Not Found
-Content-Type: application/json
-Cache-Control: no-store
-
-{"error":"not_found"}
-```
-
-Ada later accepts a fresh invitation using her existing account. The
-group ID is unchanged and the membership ID is now m3. A conforming
-reader starts a new snapshot. A test client deliberately reuses the
-old cursor to check the server's response.
-
-```http
-POST /nntp3/0.2/groups/g7/sync HTTP/1.1
-Authorization: Bearer ADA
-Content-Type: application/json
-
-{"since":"C1"}
-
-HTTP/1.1 409 Conflict
-Content-Type: application/json
-Cache-Control: no-store
-
-{"error":"reset"}
-```
-
-The two responses distinguish loss of permission from loss of position.
-At no point can a cursor restore permission.
+The owner removed the membership during the wait. Discard its active
+view and isolate pending work. If the account later rejoins g7, use
+the new membership ID and start with an empty SYNC query.

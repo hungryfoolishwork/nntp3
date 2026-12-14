@@ -1,10 +1,10 @@
 # Articles and threads
 
-An article belongs to one group. There is no global lookup by article ID. The path always names the group whose membership the server must check.
+An article belongs to one group. There is no global lookup by article ID. The command always names the group whose membership the server must check.
 
 ## Publish
 
-Generate a fresh random [UUIDv4](https://www.rfc-editor.org/rfc/rfc9562.html#section-5.4) in lowercase canonical form. Save it with the draft before making a request. Send `PUT /groups/{g}/articles/{id}` as an owner or writer. Supply the [intended membership](access.md#bind-a-write-to-a-membership) and choose exactly one form.
+Generate a fresh random [UUIDv4](https://www.rfc-editor.org/rfc/rfc9562.html#section-5.4) in lowercase canonical form. Save it with the draft before making a request. Send `POST g id object` as an owner or writer. Supply the [intended membership](access.md#bind-a-write-to-a-membership) and choose exactly one form.
 
 **Start a thread**
 
@@ -26,7 +26,7 @@ The server records the authenticated author and current publication time. Commit
 
 ## Retry a lost response
 
-Repeat the same PUT with the saved ID and content. After normal access checks, serialize competing submissions for that group and ID.
+Repeat the same POST with the saved ID and content. After normal access checks, serialize competing submissions for that group and ID.
 
 | Existing record | Result |
 | --- | --- |
@@ -38,7 +38,7 @@ Check `membershipID` on every attempt. Exclude that precondition from content eq
 
 ## Retrieve
 
-`GET /groups/{g}/articles/{id}` returns `200` with the following object. Every field is required. The article **summary** used in [sync](synchronization.md) contains all the same fields except `article.body`.
+`ARTICLE g id` returns `200` with the following object. Every field is required. The article **summary** used in [sync](synchronization.md) contains all the same fields except `article.body`.
 
 ```json
 {
@@ -60,10 +60,10 @@ Check `membershipID` on every attempt. Exclude that precondition from content eq
 }
 ```
 
-Only `reader.read` varies by reader. It belongs to the requesting membership. A GET neither changes it nor advances sync. Return `404` for an absent article. To populate a cached summary, merge the immutable body without overwriting newer synchronized flags.
+Only `reader.read` varies by reader. It belongs to the requesting membership. ARTICLE neither changes it nor advances sync. Return `404` for an absent article. To populate a cached summary, merge the immutable body without overwriting newer synchronized flags.
 
 ## Mark read or unread
 
-`PUT /groups/{g}/articles/{id}/read` takes `{"membershipID":"m2","read":true}` or the same object with `read` set to `false`. Any current member may set their own flag. Return `204`, or `404` for an absent article. The last committed value wins across devices. Changing the value produces one change for this membership alone. Repeating the current value succeeds silently.
+Use `READ g m id true` or `READ g m id false` with the intended membership `m`. Any current member may set their own flag. Return `204`, or `404` for an absent article. The last committed value wins across devices. Changing the value produces one change for this membership alone. Repeating the current value succeeds silently.
 
 Opening a preview, following a link or downloading bodies in the background must never cause an automatic read update. A client should send it only for an intentional read or explicit change. After an uncertain write, sync and reconcile before overwriting a choice made on another device.

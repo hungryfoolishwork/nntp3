@@ -1,6 +1,6 @@
 %%%
-title = "Selective Federation for NNTP 3.0"
-abbrev = "NNTP 3.0 Federation"
+title = "NNTP 3.0 Selective Federation"
+abbrev = "NNTP 3.0 Selective Federation"
 ipr = "trust200902"
 date = 2026-12-14T00:00:00Z
 area = "Applications and Real-Time"
@@ -29,8 +29,7 @@ servers to serve the same threaded discussion. Each operator controls
 local accounts, moderation, and storage. A private group stays on its
 original server. A separately provisioned shared group can limit delivery
 to a fixed set of servers or permit public redistribution. Servers
-retrieve signed articles and referenced files over mutually authenticated
-HTTPS. The experiment tests whether a conversation can survive a network
+retrieve signed articles and referenced files using mutual TLS over TCP. The experiment tests whether a conversation can survive a network
 partition, alternate delivery paths, and differing moderation decisions
 without sharing credentials or personal reading history.
 
@@ -66,7 +65,7 @@ The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT",
 as shown here.
 
 In the peer protocol, an origin is the server that accepts a local
-author's publication. Its ID is independent of its HTTPS address.
+author's publication. Its ID is independent of its network address.
 A supplier is the server answering a pull. A receiver initiates that
 pull. A relay supplies a record signed by another origin. A grant is
 one operator's local decision to allow a specific peer to fetch a
@@ -127,7 +126,7 @@ Configure the following locally on each side before opening a feed.
    and local owner. Reject conflicting bindings.
 2. For each peer, bind its server ID to TLS credentials, allowed
    directions, and an independent grant generation per direction.
-   Configure the supplier's complete HTTPS pull and file URLs at
+   Configure the supplier's peer hostname or IP address and port at
    the receiver. Grant changes invalidate affected cursors and queued
    transfers. Regranting requires a fresh decision about history.
 3. For each permitted origin, bind its ID and signing key IDs to
@@ -149,7 +148,7 @@ version has no partial history grant.
 An implementation offering shared groups advertises `federation-2`
 in the selected version's `extensions` array. Discovery remains anonymous
 and contains no group, peer, or roster data. Without this advertisement
-a client **MUST NOT** attempt the shared operations. Peer URLs are
+a client **MUST NOT** attempt the shared operations. Peer endpoints are
 provisioned separately. A reader advertisement never opens a feed.
 
 Shared memberships form a separate collection. Core-only readers keep
@@ -162,12 +161,14 @@ with 400 `invalid_invite` without consuming it.
 
 ## Opting in
 
-Use the core account and session with the same server. Under the
-core API base, insert `federation/` before `groups` or `join` for
-the shared collection. For example, the deployment in the core draft
-uses `GET /nntp3/0.2/federation/groups`. Apply the core HTTPS,
-authentication, error, cache, and access rules. Scope all local state
-and queued operations to the collection as well as the core identifiers.
+Use the core account and session on the reader connection. Prefix
+GROUPS, JOIN, MEMBERS, INVITE, REMOVE, SYNC, ARTICLE, POST, READ,
+UPLOAD and DOWNLOAD with `SHARED` and one space to address the
+shared collection. Preserve arguments, framing, authentication and
+errors, including the two JOIN forms. For example, `SHARED GROUPS`
+lists only shared memberships. Require the corresponding additional
+extension for files or waiting. Scope all local state and queued
+operations to the collection as well as the core identifiers.
 
 The shared group list is complete and independent. Each entry extends
 the core group view with `sharedGroupID`, `distribution`, and `audience`
@@ -185,8 +186,8 @@ as defined in (#policy). For example, one school's response is
 }
 ~~~
 
-Provisioning replaces creation in this collection. Return 405 with
-`Allow: GET` and `invalid_request` for POST to the shared group list. Owners administer
+Provisioning replaces creation in this collection. There is no
+SHARED CREATE command. Owners administer
 local memberships as in the core. A shared invitation response
 includes the same three additional fields. Convey these with the
 secret to the recipient. For a shared join, add the three fields
@@ -202,7 +203,7 @@ confers membership on its users.
 Before publication, show the author the selected account, group,
 distribution and, for a restricted group, every recipient server.
 Explain that operators can keep copies. Require deliberate opt-in.
-Article PUTs in this collection add the same three fields to the
+`SHARED POST` commands in this collection add the same three fields to the
 core submission, which includes `membershipID`. Missing fields yield 400 `invalid_request`. A
 distribution mismatch yields 409 `conflict`. A stale membership
 yields 409 `membership_changed` as in the core. Recheck these values, the local role,
@@ -219,8 +220,10 @@ without signing again. A collision with a remote article yields 409.
 A successful local write does not assert remote delivery.
 
 On retrieval and in sync, set `article.originServerID` to the signing
-server ID from the record. Display it alongside the author. Use a stable local account-shaped
-ID for each remote (shared group ID, signing server ID, author ID) tuple, disjoint from
+server ID from the record. Display it alongside the author. Use a stable
+local account-shaped
+ID for each remote (shared group ID, signing server ID, author ID)
+tuple, disjoint from
 local accounts and other tuples. Preserve the originating name as
 untrusted text. Never grant a remote author a session or a local role.
 The origin's own readers see the core local author ID. This local ID
@@ -327,9 +330,10 @@ authorship still depends on that server's account controls.
 
 ## Transport and identity
 
-Use the provisioned URLs and HTTP semantics [@!RFC9110]. Support
-HTTP/1.1 [@!RFC9112] and TLS 1.3 [@!RFC9846]. Require TLS 1.3 or later,
-mutual certificate authentication in the initial handshake, and
+Use a dedicated peer TCP listener, separate from reader endpoints.
+Apply the core TLS policy. Support TLS 1.3 [@!RFC9846].
+Require TLS 1.3 or later, mutual certificate authentication in the
+initial handshake, and
 verification of the server's service identity [@!RFC9525]. Disable early data
 and session resumption for these peer connections. The supplier
 requires a valid client certificate. Both parties validate the
@@ -337,27 +341,47 @@ certificate chain against configured trust anchors and match the
 SHA-256 fingerprint of the leaf certificate's DER encoding to the
 configured peer ID. A fingerprint maps to exactly one peer at a time.
 
-Never follow redirects or derive destinations from names, signed
+Never derive destinations from names, signed
 records, or remote file metadata. Never send a reader token, cookie,
 or invitation to a peer endpoint. Reject reader credentials at those
 endpoints. Recheck peer identity, direction, distribution, and grant
 generation on every request and before releasing data. Close pooled
 connections after relevant trust changes.
 
-Use POST and `Content-Type: application/json` for peer requests.
-Use the same media type for JSON responses. Apply the JSON rules
-in (#signed) to every peer message. Fields are required unless
-explicitly optional. A receiver **MUST NOT** use other HTTP methods.
-A supplier receiving a different method returns 405 with
-`Allow: POST` and `invalid_request`.
-Require `Cache-Control: no-store` on all responses. Bound requests
-to 4096 octets and JSON responses to 16777216 octets. Use identity
-content coding. A receiver **MUST** enforce limits while reading.
-Use compact JSON when necessary to fit an otherwise valid page.
+## Peer session
+
+Use core command and response framing, with the following changes.
+After mutual TLS the supplier sends `200 NNTP3 ready`. The receiver
+sends `PEER 0.2 serverID`, substituting its own provisioned server ID.
+The supplier **MUST** match this to the certificate identity before
+replying. On success return 200 with the supplier's `serverID` and
+`protocol` equal to `federation-2`. The receiver **MUST** check both
+values against its configuration before sending further commands.
+
+~~~
+S: 200 NNTP3 ready
+C: PEER 0.2 bravo
+S: 200 {"serverID":"alpha","protocol":"federation-2"}
+~~~
+
+Here S labels the supplier and C the receiver. A mismatched peer
+identity yields 404 and closes the connection. Use QUIT as in the
+core. HELLO, AUTH and other reader commands are invalid here. A
+wrong version, repeated PEER, invalid command sequence or malformed
+framing yields 400 and closes the connection. Peer commands are
+invalid on reader connections.
+
+After PEER, send `PULL object` or `FETCH object` one at a time.
+Use the JSON rules in (#signed). Fields are required unless
+explicitly optional. Bound the request object to 4096 octets and
+response lines to 16777216 octets including status and space,
+excluding the terminator. Enforce limits while reading. On overflow
+return 413 where possible and close. Send compact JSON on one
+line. The examples below show objects expanded for readability.
 
 ## Incremental pull {#pull}
 
-The receiver posts to the configured pull URL. The following request
+The receiver sends `PULL object`. The following request
 starts a scan for the public group from (#signed).
 
 ~~~json
@@ -458,8 +482,8 @@ The signed ordered descriptors use the core `attachments-2` constraints,
 including at most eight files of at most 16777216 octets each.
 Do not forward upload grants. Pending uploads never enter a feed.
 
-A receiver posts the following four fields to the configured file
-URL on the same supplier that delivered the envelope. This negative
+A receiver sends `FETCH object` with the following four fields
+to the same supplier that delivered the envelope. This negative
 example uses the text-only article in (#signed) and the digest of
 the three octets `abc`. The response is 404 even if the supplier
 holds those bytes for another article.
@@ -476,10 +500,11 @@ holds those bytes for another article.
 
 Authorize the exact (peer, shared group ID, article ID, digest) against the
 current exportable record. Otherwise return 404, even when identical
-bytes exist elsewhere. On success return 200,
-`Content-Type: application/octet-stream`, and the original bytes.
+bytes exist elsewhere. On success send `200 BYTES n` and the original bytes using the
+core DOWNLOAD framing, count limits and verification rules.
 If the supplier's copy fails verification, return 503. Verify length
-and SHA-256 before making an article visible or relaying it. Never rewrite or drop the
+and SHA-256 before making an article visible or relaying it. Never
+rewrite or drop the
 signed descriptor list. A receiver unable to retain an attachment
 can suppress the whole article under local policy.
 
@@ -490,17 +515,15 @@ and report it. No request to another origin is implied.
 
 ## Errors, recovery, and withdrawal
 
-A failed TLS handshake yields no HTTP response. Application errors
+A failed TLS handshake yields no greeting. Application errors
 carry exactly one `error` string. Use the following pairs.
 
 | Status | Value | Receiver action |
 |---|---|---|
 | 400 | invalid_request | Correct the request |
 | 404 | not_found | Stop use of the unavailable resource |
-| 405 | invalid_request | Send POST |
 | 409 | reset | Start a fresh scan without since |
 | 413 | too_large | Reduce the request |
-| 415 | unsupported_media_type | Correct the media type |
 | 429 | rate_limited | Back off |
 | 503 | unavailable | Retry from committed state |
 
@@ -509,7 +532,7 @@ group-specific detail. Return the same 404 for a missing, local,
 ungranted, or revoked shared group. An unauthorized peer cannot learn
 whether its old cursor remains valid. A malformed cursor yields 400.
 An authorized peer with a well-formed but unknown, expired, or
-misbound cursor gets 409 `reset`. Honor `Retry-After` when present. Back off with
+misbound cursor gets 409 `reset`. Back off with
 jitter on transport and temporary failures.
 
 A reset discards the affected feed position. Keep accepted records,
@@ -578,7 +601,7 @@ allocating memory and verify grants before expensive work.
 
 Operators can independently require hybrid TLS key agreement. When
 selected, apply the core policy for X25519MLKEM768 [@!RFC10024] to
-both peer endpoints before any HTTP exchange. Require fresh key
+both peer endpoints before the greeting. Require fresh key
 agreement and fail closed, including on every file transfer. A relay
 can attest only to its own connections.
 
@@ -665,7 +688,7 @@ eTJ2QqWdHoVJRNCs8baS3W3UqlvC-cnCPvN1lvdrl3P
 
 Alpha and Bravo share a restricted group. Cedar joins them in a
 separate public group. Arrows below show article delivery.
-HTTPS requests travel in the reverse direction.
+PULL and FETCH commands travel in the reverse direction.
 
 ~~~
 Private       Alpha <------> Bravo       Cedar has no grant
@@ -678,7 +701,8 @@ Public        Alpha -------> Bravo
 Alpha publishes the public article from (#signed). Bravo retrieves
 it. Cedar pulls first from Bravo and then from Alpha. In both pages
 the signature belongs to Alpha. Cedar commits one reader-visible
-creation and advances two distinct peer cursors. If a faulty Bravo sends a restricted
+creation and advances two distinct peer cursors. If a faulty Bravo sends
+a restricted
 record in a public page, Cedar rejects the entire page without
 advancing Bravo's cursor.
 

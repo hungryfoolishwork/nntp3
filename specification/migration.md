@@ -4,7 +4,9 @@ NNTP 3.0 remains the project name. The working wire version is `0.2`. The [earli
 
 ## Connect
 
-Provision the [discovery URL](transports/https.md#discovery) explicitly. On a dual-version server keep `GET /nntp3` and `/nntp3/0.1` for 0.1 clients. Use a separate URL for the new discovery document. For example, a server hosted under `/garden` could supply `https://board.example/garden/discovery` and return
+The server baseline is now [TCP with TLS](transports/line.md). Provision a host, explicit port and trust settings. Send `HELLO 0.2` after the greeting. Keep credentials bound to the enrolled endpoint. HTTPS is an optional mapping. Peer feeds use a separate mutually authenticated TCP/TLS listener with `PEER 0.2 serverID`, `PULL` and `FETCH`. Ordinary private groups remain local.
+
+For HTTPS, provision the [discovery URL](transports/https.md#discovery) explicitly. On a dual-version server keep `GET /nntp3` and `/nntp3/0.1` for 0.1 clients. Use a separate URL for the new discovery document. For example, a server hosted under `/garden` could supply `https://board.example/garden/discovery` and return
 
 ```json
 {
@@ -34,6 +36,6 @@ Object identifiers stay `id`. Keep existing IDs and personal flags when migratin
 ## Update writes and extensions
 
 - Include the saved `membershipID` on publications and read updates. After readmission, the [same delayed write](../examples/private-group.md#8-rejoin-with-a-new-membership) now receives `409 membership_changed`. With no access the response remains `404`. An old cursor under a new grant still gets `409 reset`.
-- With `attachments-2` stage files at `/groups/{g}/memberships/{m}/uploads/{sha256}`. The line commands are `UPLOAD g m hash n` and `READ g m id true` or `false`.
+- With `attachments-2` the optional HTTPS interface stages files at `/groups/{g}/memberships/{m}/uploads/{sha256}`. The line commands are `UPLOAD g m hash n` and `READ g m id true` or `false`.
 - Replace `wait-1`, `/wait` and `WAIT` with `sync-wait-1`. Supply `wait` on sync with `since`. Process the returned page directly. If unsupported, omit `wait` and poll.
 - Configure `federation-2` separately. The signed format, prefix and record hashes changed. Keep older records and cursors separate. Renaming fields would invalidate their signatures and reply hashes. Start a new empty shared group with fresh consent. No automatic feed or history conversion is defined.

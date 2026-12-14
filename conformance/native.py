@@ -7,38 +7,14 @@ import socket
 import ssl
 import sys
 import uuid
-from urllib.parse import urlsplit
+from functools import partial
 
+from line import command as send, endpoint, line
 from live import Reader, VERSION, capabilities, decode, discovery_url
 
 
-def line(stream):
-    data = stream.readline((16 << 20) + 3)
-    assert data.endswith(b"\n")
-    data = data[:-1].removesuffix(b"\r")
-    assert len(data) <= 16 << 20 and b"\r" not in data
-    return data.decode()
-
-
 def exercise(web, stream, token):
-    def command(text, status=200, binary=b""):
-        assert "\n" not in text and "\r" not in text
-        stream.write(text.encode() + b"\r\n" + binary)
-        stream.flush()
-        reply = line(stream)
-        number, _, body = reply.partition(" ")
-        assert number == str(status), (text.split(" ", 1)[0], number, status)
-        if status == 204:
-            assert not body
-            return None
-        if body.startswith("BYTES "):
-            count = int(body[6:])
-            assert 0 <= count <= 16777216
-            data = stream.read(count)
-            assert len(data) == count
-            return data
-        return decode(body)
-
+    command = partial(send, stream)
     assert line(stream) == "200 NNTP3 ready"
     hello = command("HELLO " + VERSION)
     extensions = capabilities(hello, line=True)["extensions"]
@@ -95,15 +71,12 @@ def exercise(web, stream, token):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("https", type=discovery_url)
-    parser.add_argument("native")
+    parser.add_argument("native", type=endpoint)
     parser.add_argument("--ca")
     args = parser.parse_args()
-    web, peer = args.https, urlsplit(args.native)
-    if (not __debug__ or not peer.hostname or peer.username is not None
-            or args.native != "nntp://" + peer.netloc or peer.scheme != "nntp"):
-        parser.error("Supply a trusted nntp://HOST:PORT and enable assertions")
-    if not peer.port:
-        parser.error("Specify the native port")
+    web, peer = args.https, args.native
+    if not __debug__:
+        parser.error("Enable Python assertions")
     token = sys.stdin.readline().strip()
     if not token or any(ch.isspace() for ch in token):
         parser.error("Pipe a disposable owner token on stdin")

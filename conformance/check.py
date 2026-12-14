@@ -10,8 +10,10 @@ from pathlib import Path
 from uuid import UUID
 
 if __package__:
+    from .line import operation, endpoint
     from .live import capabilities, decode, discovery_url
 else:
+    from line import operation, endpoint
     from live import capabilities, decode, discovery_url
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,13 +43,42 @@ class DraftExamples(unittest.TestCase):
 
     def test_long_poll_timeout(self):
         chapter = (ROOT / "specification/extensions/long-polling.md").read_text()
-        request, response = re.search(r"```http\n(.*?)\n```", chapter, re.S)[1].split("\n\nHTTP/1.1 ")
-        self.assertEqual(request.splitlines()[0], "POST /nntp3/0.2/groups/g7/sync HTTP/1.1")
-        query = decode(request.split("\n\n")[1])
-        self.assertEqual(query["wait"], 15)
-        self.assertTrue(response.startswith("200 OK\n"))
-        self.assertEqual(decode(response.split("\n\n")[1]),
-                         {"changes": [], "cursor": query["since"], "more": False})
+        query, result = re.search(r"```text\n> SYNC g7 (.*?)\n< 200 (.*?)\n```", chapter).groups()
+        self.assertEqual(decode(query), {"since": "C2", "limit": 50, "wait": 15})
+        self.assertEqual(decode(result), {"changes": [], "cursor": "C2", "more": False})
+
+    def test_line_conversation(self):
+        self.assertEqual(endpoint("nntp://[::1]:7443").port, 7443)
+        for bad in ("nntp://board", "nntp://user@board:9", "nntp://board:9/path", "https://board:9"):
+            with self.assertRaises(argparse.ArgumentTypeError):
+                endpoint(bad)
+        native = (ROOT / "examples/line.md").read_text()
+        web = (ROOT / "examples/private-group.md").read_text()
+        pairs = re.findall(r"^> (.*?)\n< (\d+)(.*?)$", native, re.M)
+        blocks = re.findall(r"```http\n(.*?)\n```", web, re.S)
+        self.assertEqual(len(pairs), len(blocks) + 1)
+        for block in blocks:
+            request, response = block.split("\n\nHTTP/1.1 ", 1)
+            headers, _, data = request.partition("\n\n")
+            method, url, _ = headers.splitlines()[0].split()
+            body = response.partition("\n\n")[2]
+            result = decode(body) if body else None
+            if url == "/nntp3/discovery":
+                expected = "HELLO 0.2"
+                del result["versions"]["0.2"]["basePath"]
+            elif url.endswith("/me"):
+                expected = "AUTH " + headers.split("Bearer ")[1]
+            else:
+                expected = operation(method, url.removeprefix("/nntp3/0.2"), decode(data) if data else None)
+            if pairs[0][0] == "AUTH ADA":
+                _, status, identity = pairs.pop(0)
+                self.assertEqual(status, "200")
+                self.assertEqual(decode(identity)["account"]["id"], "u2")
+            cmd, code, reply = pairs.pop(0)
+            self.assertEqual(cmd, expected)
+            self.assertEqual(code, response[:3])
+            self.assertEqual(decode(reply) if reply else None, result)
+        self.assertFalse(pairs)
 
     def test_json_blocks(self):
         for chapter in sorted((ROOT / "specification").rglob("*.md")):
@@ -109,16 +140,9 @@ class DraftExamples(unittest.TestCase):
             self.assertIn(fixture[key], example)
         self.assertIn(fixture["envelope"]["signature"], draft.replace("\n", ""))
 
-        def message(text, first_line):
-            head, data = text.split("\n\n", 1)
-            self.assertEqual(head.splitlines()[0], first_line)
-            self.assertIn("Content-Type: application/json", head.splitlines())
-            self.assertIn(f"Content-Length: {len(data.encode())}", head.splitlines())
-            if first_line.startswith("HTTP/"):
-                self.assertIn("Cache-Control: no-store", head.splitlines())
-            return decode(data)
-
-        blocks = re.findall(r"```http\n(.*?)\n```", example, re.S)
+        blocks = re.findall(r"```text\n> PULL (.*?)\n< (\d+) (.*?)\n```", example)
+        self.assertIn('> PEER 0.2 cedar', example)
+        self.assertIn('< 200 {"serverID":"bravo","protocol":"federation-2"}', example)
         self.assertEqual(len(blocks), 3)
         common = {"protocol": record["format"], "sharedGroupID": record["sharedGroupID"]}
         chapter = (ROOT / "specification/federation/README.md").read_text()
@@ -127,16 +151,16 @@ class DraftExamples(unittest.TestCase):
         self.assertEqual(private["audience"], ["alpha", "bravo"])
         self.assertEqual(private["distribution"], "restricted")
         self.assertNotEqual(private["sharedGroupID"], common["sharedGroupID"])
-        for n, block in enumerate(blocks):
-            request, response = block.split("\n\nHTTP/1.1 ", 1)
-            sent = message(request, "POST /pull HTTP/1.1")
+        for n, (request, status, response) in enumerate(blocks):
+            sent = decode(request)
+            self.assertEqual(status, "404" if n == 2 else "200")
             if n == 2:
                 self.assertEqual(sent, {**common, "sharedGroupID": private["sharedGroupID"], "since": "B1"})
-                self.assertEqual(message("HTTP/1.1 " + response, "HTTP/1.1 404 Not Found"),
+                self.assertEqual(decode(response),
                                  {"error": "not_found"})
             else:
                 self.assertEqual(sent, {**common, **({"limit": 1} if n == 0 else {"since": "B1"})})
-                self.assertEqual(message("HTTP/1.1 " + response, "HTTP/1.1 200 OK"),
+                self.assertEqual(decode(response),
                                  {**common, "records": [fixture["envelope"]] if n == 0 else [],
                                   "cursor": "B1", "more": False})
 

@@ -1,8 +1,8 @@
-# HTTPS
+# Optional HTTPS mapping and gateway
 
-The core service is required. An operator can also offer the [line protocol](line.md) on a different port. The rules below apply to the HTTPS interface.
+An operator may expose the [core commands](line.md) through HTTPS directly or via a trusted gateway. See the [HTTPS draft](../../ietf/draft-borror-nntp3-https-00.md) and [complete conversation](../../examples/private-group.md).
 
-All core requests use HTTPS with [TLS 1.3 or later](../security.md). A private installation can use a private trust anchor. Verify the server name and certificate even on a local network. Complete the handshake before sending any request. Never follow redirects, send credentials to another origin or fall back to cleartext or legacy NNTP.
+All requests to this interface use HTTPS with [TLS 1.3 or later](../security.md). A private installation can use a private trust anchor. Verify the server name and certificate even on a local network. Complete the handshake before sending any request. Never follow redirects, send credentials to another origin or fall back to cleartext or legacy NNTP.
 
 ## Discovery
 
@@ -56,3 +56,35 @@ The error body is a single object, for example `{"error":"not_found"}`. Use thes
 For a well-formed route, check authentication before revealing resource information, membership before checking group-specific inputs or cursors, and role before looking up protected objects. Use identical `404` bodies for invisible and absent objects. A rejected 4xx operation leaves accounts, memberships, articles and reading state unchanged. Never echo secrets or hidden identifiers in errors.
 
 A transport failure or 5xx can leave a write's outcome unknown. Retain the original article for [safe resubmission](../reader/articles.md). Reconcile current state before repeating other writes. Respect `Retry-After` when present. Back off on repeated temporary failures. Never interpret a failure as an empty group list.
+
+## Command mapping
+
+HTTPS paths below are relative to the [discovered base path](#discovery) except discovery. `g`, `m` and `id` are a group ID, membership ID and article UUID. Replace `object` with the same one-line JSON object used by the HTTPS operation. Substitute the SHA-256 digest for `{sha256}`. Use the same input limits, roles and error objects.
+
+| Command | HTTPS equivalent | Success |
+| --- | --- | --- |
+| `HELLO 0.2` | GET the discovery URL | 200 discovery |
+| `AUTH token` | Authenticate and `GET /me` | 200 identity |
+| `ME` | `GET /me` | 200 identity |
+| `JOIN object` | `POST /join` | 201 new account or 200 existing account |
+| `GROUPS` | `GET /groups` | 200 memberships |
+| `CREATE object` | `POST /groups` | 201 private group |
+| `MEMBERS g` | `GET /groups/{g}/memberships` | 200 membership list |
+| `INVITE g object` | `POST /groups/{g}/memberships` | 201 invitation |
+| `REMOVE g m` | `DELETE /groups/{g}/memberships/{m}` | 204 |
+| `SYNC g object` | `POST /groups/{g}/sync` | 200 page |
+| `ARTICLE g id` | `GET /groups/{g}/articles/{id}` | 200 article |
+| `POST g id object` | `PUT /groups/{g}/articles/{id}` | 201 created or 200 retry |
+| `READ g m id true` | `PUT /groups/{g}/articles/{id}/read` with `membershipID` and `read:true` | 204 |
+| `UPLOAD g m hash n` | `PUT /groups/{g}/memberships/{m}/uploads/{sha256}` | 204 |
+| `DOWNLOAD g id hash` | `GET /groups/{g}/articles/{id}/attachments/{sha256}` | 200 bytes |
+| `LOGOUT` | `DELETE /session` | 204, session revoked |
+| `QUIT` | Close the connection | 205 Goodbye, session preserved |
+
+Use `{}` for a short SYNC. For READ send `{"membershipID":"m2","read":true}` with the intended membership and boolean. Transfer files as `application/octet-stream` with no BYTES line. Return `Content-Disposition: attachment` on a successful download. For shared groups insert `federation/` before `groups` or `join` when mapping a `SHARED` command. Peer sessions are separate.
+
+## Gateway
+
+A gateway must use a configured upstream and validate its TLS identity and HELLO server ID before forwarding a secret. Advertise only extensions usable end to end. Authenticate each incoming request. A simple implementation opens a fresh upstream connection for each request. Keep anonymous joins separate and never reuse authorization across tokens. Close upstream after the reply. Only explicit session deletion maps to LOGOUT.
+
+Preserve every membership precondition, article ID, descriptor, cursor and status. A failed upstream request can have committed. Return `503 unavailable` if possible and let the reader reconcile. Never replay an uncertain write on the reader's behalf. Enforce limits on both hops, including the 16,777,212-byte JSON response body limit. Protect gateway logs and apply the selected TLS policy on each connection.

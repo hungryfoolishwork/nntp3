@@ -1,23 +1,23 @@
 # Accounts and memberships
 
-Start with [discovery](../transports/https.md#discovery) and an operator-issued session or an [invitation](../administration.md#invite). A session identifies the account. Each membership specifies what that account can do in one group.
+Start with [discovery](../transports/line.md#open-a-connection) and an operator-issued session or an [invitation](../administration.md#invite). A session identifies the account. Each membership specifies what that account can do in one group.
 
 ## Sessions
 
-A session represents one account on one server. Tokens expire at a server-chosen time and can be revoked earlier. Authenticate each request independently, including requests on an open connection. Reject a disabled account's requests and invalidate its sessions. Re-enabling the account does not revive old tokens.
+A session represents one account on one server. Tokens expire at a server-chosen time and can be revoked earlier. Send `AUTH token` once after HELLO or a successful anonymous JOIN. Recheck authorization for each command, including on an open connection. Reject a disabled account's requests and invalidate its sessions. Re-enabling the account does not revive old tokens.
 
 | Request | Result |
 | --- | --- |
-| `GET /me` | `200` with `{"account":{"id":"u1","name":"Nathan"},"canCreateGroups":true}` |
-| `DELETE /session` | Invalidate the calling session and return `204`. Other devices keep their sessions. |
+| `ME` | `200` with `{"account":{"id":"u1","name":"Nathan"},"canCreateGroups":true}` |
+| `LOGOUT` | Invalidate the calling session and return `204`. Other devices keep their sessions. |
 
 Compare the account ID with the expected account before reusing saved data. When a session expires, obtain another through the operator. Device pairing and automated renewal are open questions.
 
 ## Join
 
-Submit the secret to `POST /join` on the issuing origin after discovery.
+Submit the secret to `JOIN object` on the issuing server after discovery.
 
-For a new account, omit Authorization and send `{"invite":"INVITE","name":"Ada"}`. Return `201` with the new account, activated group view and session.
+For a new account, omit AUTH and send `{"invite":"INVITE","name":"Ada"}`. Return `201` with the new account, activated group view and session.
 
 ```json
 {
@@ -36,7 +36,7 @@ Check the secret, expiration and pending status, create the account and session 
 
 ## List memberships
 
-`GET /groups` returns `200` with a `groups` array containing exactly one group view as shown in the join result for each active membership of this account, in any order. A signed-in account with no memberships gets `{"groups":[]}`. No names, counts or hierarchy hints from other groups appear. This draft returns the complete list in one response.
+`GROUPS` returns `200` with a `groups` array containing exactly one group view as shown in the join result for each active membership of this account, in any order. A signed-in account with no memberships gets `{"groups":[]}`. No names, counts or hierarchy hints from other groups appear. This draft returns the complete list in one response.
 
 | Role | Read history and set personal read flags | Publish and reply | Invite, list and remove members |
 | --- | --- | --- | --- |
@@ -48,6 +48,6 @@ Membership grants access to all retained history of that group. Creating groups 
 
 ## Bind a write to a membership
 
-For publication, setting a read flag and staging an upload, supply the `membershipID` saved with the intended group. The server checks the session and current membership first. Return `404 not_found` if access has ended. For a visible group, a missing or malformed required ID in JSON gives `400 invalid_request`. A well-formed ID different from the caller's current membership gives `409 membership_changed`. Never look up the supplied ID on another account or return a replacement ID.
+For publication, setting a read flag and staging an upload, supply the `membershipID` saved with the intended group. POST includes it in the object. READ and UPLOAD use `m`. The server checks the session and current membership first. Return `404 not_found` if access has ended. For a visible group, a missing or malformed required ID in JSON gives `400 invalid_request`. A well-formed ID different from the caller's current membership gives `409 membership_changed`. Never look up the supplied ID on another account or return a replacement ID.
 
 Check the match and required role before examining protected objects, including duplicate publications. Serialize the check and commit with [revocation](../administration.md#inspect-and-revoke). A request delayed across removal and readmission must fail even when the new role is identical. On `membership_changed` refresh the list, retire the former view and require a fresh decision before resubmitting work. Never silently substitute the new ID. This precondition confers no authority and stays out of the published article.

@@ -2,9 +2,9 @@
 
 NNTP 3.0 is an open protocol for threaded discussion. A family can keep years of conversations on one computer. A school can run a server on its own network. Someone can build a reader for both without asking either operator to change software.
 
-The first test is concrete. Nathan creates a private group and invites Ada. Ada uses an independently written client. They exchange articles. While Ada's laptop is asleep, her phone marks a post read and Nathan adds a reply. The laptop catches up. Nathan then removes Ada. Even with a valid login and every URL from yesterday, she cannot retrieve another copy.
+The first test is concrete. Nathan creates a private group and invites Ada. Ada uses an independently written client. They exchange articles. While Ada's laptop is asleep, her phone marks a post read and Nathan adds a reply. The laptop catches up. Nathan then removes Ada. Even with a valid login and every article ID from yesterday, she cannot retrieve another copy.
 
-[Read their exchange](../examples/private-group.md) or [compare wire versions](migration.md).
+[Read their exchange](../examples/line.md) or [compare wire versions](migration.md).
 
 ## How the pieces fit together
 
@@ -17,10 +17,10 @@ A reader synchronizes a personal view of a group. A server can share immutable a
 | Administration | [Create groups, invite and revoke](administration.md) |
 | Extensions | [Attachments](extensions/attachments.md) · [Long polling](extensions/long-polling.md) |
 | Federation | [Shared groups and peer exchange](federation/README.md) |
-| Transports | [HTTPS and discovery](transports/https.md) · [Line protocol](transports/line.md) |
+| Transports | [Core TCP/TLS protocol](transports/line.md) · [Optional HTTPS mapping](transports/https.md) |
 | Security | [Baseline and deployment policies](security.md) |
 
-The model, reader operations, administration, HTTPS and baseline security form the core. The reader and administration chapters use HTTP methods, path suffixes and status codes as shorthand for operations and results. Both transports share the JSON types, permissions, error meanings, commit rules and recovery behavior. The transport chapters define how to carry them.
+The core consists of the model, TCP/TLS line protocol, reader operations, administration and baseline security. Start with `HELLO 0.2`. The optional HTTPS mapping uses the same JSON types, permissions, result codes, commit rules and recovery behavior.
 
 ## Design principles
 
@@ -37,11 +37,11 @@ The model, reader operations, administration, HTTPS and baseline security form t
 
 ## Scope and authority
 
-Draft 0.2 defines the client-to-server exchange. It retains groups, articles, replies and independent operators from Netnews. Existing NNTP commands, MIME headers, spool layouts and federation protocols impose no requirements here. A gateway is a separate project.
+Draft 0.2 defines the client-to-server exchange. It retains groups, articles, replies and independent operators from Netnews. Existing NNTP commands, MIME headers, spool layouts and federation protocols impose no requirements here. A gateway to traditional NNTP is a separate project.
 
 “Must” denotes a requirement, “should” a recommendation and “may” a choice. Examples, rationale, migration plans and test cases explain those rules. If an example disagrees with a rule, correct the example.
 
-[Attachments](extensions/attachments.md) and [live updates](extensions/long-polling.md) are optional. Their rules apply when advertised and used. [Selective federation](federation/README.md) is an experimental companion to Draft 0.2. It adds a separate shared collection and optional server-to-server feeds. Every ordinary group remains local. [Line protocol](transports/line.md) is another optional companion. It maps the private reader operations to a line protocol on a separate listener.
+[Attachments](extensions/attachments.md) and [long polling](extensions/long-polling.md) are optional. Their rules apply when advertised and used. [Selective federation](federation/README.md) adds a separate shared collection and optional server-to-server feeds over mutually authenticated TLS. Every ordinary group remains local. A server can offer [HTTPS](transports/https.md) directly or through a trusted gateway.
 
 A core server implements every core operation. A client implements the operations it uses and follows their rules, including privacy and error handling. A reader can omit administration. Neither side can require a private extension for a core operation.
 

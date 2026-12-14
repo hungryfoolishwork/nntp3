@@ -4,7 +4,7 @@ A single operation builds a new reader's index and keeps it current. Clients can
 
 ## One page
 
-Call `POST /groups/{g}/sync` with a JSON object. This operation has no effect on reading state.
+Call `SYNC g object` with a JSON object. This operation has no effect on reading state.
 
 | Field | Value |
 | --- | --- |
@@ -32,7 +32,7 @@ A small server can keep a list of publications plus a private log of flag change
 
 ## Reader algorithm
 
-1. Verify the server and account. Refresh `GET /groups` on reconnect. Reconcile the complete list with the cached memberships before displaying synchronized results. Also refresh periodically while connected.
+1. Verify the server and account. Refresh `GROUPS` on reconnect. Reconcile the complete list with the cached memberships before displaying synchronized results. Also refresh periodically while connected.
 2. For a new membership, start an empty index. Otherwise use its last saved cursor. Apply each summary in order by replacing the entry for `article.id`. Apply `reader.read` to this membership alone. Preserve any downloaded body for that membership.
 3. Save the applied page and its cursor together. After a crash, either both have advanced or neither has. An interrupted or malformed response cannot advance the cursor.
 4. While `more` is true, ask again immediately using `cursor` as `since`. Otherwise poll later using that same cursor. A false value describes a point in time, not a promise that the group will stay quiet.

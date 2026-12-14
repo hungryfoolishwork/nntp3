@@ -8,18 +8,9 @@ Ada leaves a thread open. Her reader can wait for the next page of [synchronizat
 
 After committing a page with `more:false`, a client may include `wait` in a sync request when the selected version advertises `sync-wait-1`. Clients without the extension continue to poll with ordinary sync. Here is a quiet timeout after 15 seconds.
 
-```http
-POST /nntp3/0.2/groups/g7/sync HTTP/1.1
-Authorization: Bearer ADA
-Content-Type: application/json
-
-{"since":"C2","limit":50,"wait":15}
-
-HTTP/1.1 200 OK
-Content-Type: application/json
-Cache-Control: no-store
-
-{"changes":[],"cursor":"C2","more":false}
+```text
+> SYNC g7 {"since":"C2","limit":50,"wait":15}
+< 200 {"changes":[],"cursor":"C2","more":false}
 ```
 
 - Require `since` and an integer `wait` of 1 through 15 seconds. Return `400 invalid_request` for invalid options or use without support. Omitting `wait` always requests an immediate page.
