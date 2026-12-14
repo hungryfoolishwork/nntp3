@@ -4,7 +4,7 @@
 
 Host a discussion on a computer you control. Invite a friend who uses a different newsreader. Each of you can read offline, reply and pick up on another device. The server decides who may participate, and the group stays on that server.
 
-[**Follow the complete conversation →**](examples/private-group.md)
+[**Follow the complete conversation →**](examples/private-group.md) · [Implementations](implementations.md) · [Conformance](conformance/README.md) · [Contribute](CONTRIBUTING.md)
 
 This is a working proposal under the name NNTP 3.0. It has no official standards status. It uses HTTPS and JSON and has no wire compatibility requirement with earlier versions of NNTP. Anyone can implement it without a particular service, library or reference implementation.
 
@@ -47,3 +47,9 @@ The baseline requires TLS 1.3 or later. Operators can additionally require hybri
 The first milestone is a private, invitation-only group. A server can implement the entire draft on an isolated network. An implementation can store articles however it likes. No public directory, DNS-based identity provider, email account, push service or peer is required.
 
 Two optional extensions cover file transfers and live updates. A core-only implementation remains interoperable without either. Next design questions include device enrollment without an administrator, article retention, search, subscriptions, moderation, signatures and selective federation.
+
+## Working on the draft
+
+Start with the [contribution guide](CONTRIBUTING.md) to report an ambiguity or [propose a change](proposals/README.md). The protocol version on the wire is `0.1`. Record the Git commit alongside implementation results so readers can reproduce a test as the draft evolves.
+
+The [MIT License](LICENSE) covers the specification, examples, conformance tools and all other files in this repository.
