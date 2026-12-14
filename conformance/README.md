@@ -12,10 +12,10 @@ The checker reads the [worked exchange](../examples/private-group.md) directly. 
 
 ## Try native TLS
 
-The offline checker also checks the [native retry transcript](../examples/native.md). For a live test, enable both listeners on a **disposable** board and explicitly authorize both endpoints to receive the same temporary owner token. The [independent client](native.py) needs Python 3.9 or later with TLS 1.3. The addresses below are examples. It creates a private group and article and leaves them on the server.
+The offline checker also checks the [native retry transcript](../examples/native.md). For a live test, enable both listeners on a **disposable** board and explicitly authorize both endpoints to receive the same temporary owner token. The [independent client](native.py) needs Python 3.9 or later with TLS 1.3. The addresses below are examples. The test client uses `nntp://HOST:PORT` for the native TLS endpoint and requires an explicit port. It creates a private group and article and leaves them on the server.
 
 ```sh
-python3 conformance/native.py https://127.0.0.1:8443 nntp3://127.0.0.1:7443 --ca cert.pem < owner-token
+python3 conformance/native.py https://127.0.0.1:8443 nntp://127.0.0.1:7443 --ca cert.pem < owner-token
 ```
 
 | Case | What to verify |

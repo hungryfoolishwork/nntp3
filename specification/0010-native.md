@@ -49,4 +49,4 @@ HTTPS paths below are relative to `/nntp3/0.1` except discovery. `g`, `m` and `i
 
 A lost reply to `POST` can leave the result uncertain. Keep the original UUID and exact decoded submission. On a trusted endpoint for the same server, check the account and current membership before retrying. A conflict gets `409 conflict`. A revoked grant gets `404 not_found`, even for an old cursor. After readmission the old cursor gets `409 reset`. Rebuild the index from the new membership without resending old drafts automatically.
 
-Cached credentials stay bound to the enrolled endpoint. The protocol provides no default port or registered URI scheme. CLI spelling, local sockets and interactive tools are implementation choices.
+Cached credentials stay bound to the enrolled endpoint. The protocol provides no default port or registered URI scheme. HEAT and the test client use `nntp://HOST:PORT` to select native TLS. This local convention can conflict with [traditional NNTP links](https://www.rfc-editor.org/rfc/rfc5538.html#section-3) in other software. CLI spelling, local sockets and interactive tools are implementation choices.

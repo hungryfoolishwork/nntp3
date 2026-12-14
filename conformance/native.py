@@ -98,7 +98,7 @@ def main():
     parser.add_argument("--ca")
     args = parser.parse_args()
     web, peer = urlsplit(args.https), urlsplit(args.native)
-    for endpoint, scheme, raw in [(web, "https", args.https), (peer, "nntp3", args.native)]:
+    for endpoint, scheme, raw in [(web, "https", args.https), (peer, "nntp", args.native)]:
         if (not __debug__ or not endpoint.hostname or endpoint.username is not None
                 or raw != scheme + "://" + endpoint.netloc or endpoint.scheme != scheme):
             parser.error("Supply both trusted origins without paths or credentials and enable assertions")
