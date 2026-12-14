@@ -9,6 +9,8 @@ These projects give implementers something to try. Listing a project does not ce
 
 The [federation test](conformance/README.md#try-federation-locally) runs three synthetic peers. It demonstrates the proposed exchange separately from HEAT. Independent implementations of `federation-1` are still needed.
 
+The experimental native transport is available in the HEAT development tree. The [Python native client](conformance/native.py) checks that a publication can be retried across both transports on a disposable board.
+
 ## Try an implementation
 
 Run [the live checks](conformance/README.md#exercise-a-live-server) against an isolated server. The client creates accounts and articles. Use a fresh installation and a disposable owner token.

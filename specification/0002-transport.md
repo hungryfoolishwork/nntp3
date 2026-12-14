@@ -1,6 +1,8 @@
 # 0002 · Transport
 
-All requests use HTTPS with [TLS 1.3 or later](0006-security.md). A private installation can use a private trust anchor. Verify the server name and certificate even on a local network. Complete the handshake before sending any request. Never follow redirects, send credentials to another origin or fall back to cleartext or legacy NNTP.
+The core service is required. An operator can also offer the [native TLS companion](0010-native.md) on a different port. The rules below apply to the HTTPS interface.
+
+All core requests use HTTPS with [TLS 1.3 or later](0006-security.md). A private installation can use a private trust anchor. Verify the server name and certificate even on a local network. Complete the handshake before sending any request. Never follow redirects, send credentials to another origin or fall back to cleartext or legacy NNTP.
 
 ## Discovery
 

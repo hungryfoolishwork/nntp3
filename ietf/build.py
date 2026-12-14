@@ -10,6 +10,7 @@ import xml.etree.ElementTree as ET
 HERE = Path(__file__).resolve().parent
 SOURCES = {
     "core": HERE / "draft-borror-nntp3-00.md",
+    "native": HERE / "draft-borror-nntp3-native-00.md",
     "federation": HERE / "draft-borror-nntp3-federation-00.md",
 }
 BUILD = HERE / "build"
@@ -62,9 +63,10 @@ def check(path, mode):
     print(f"{path.name} ({mode}): {counts['error']} errors, {counts['warning']} warnings")
     for nit in report["nits"]:
         print(f"  {nit['code']}: {nit['desc']}")
-    # The companion depends on the posted core I-D. Keep that publication
+    # Each companion depends on the posted core I-D. Keep that publication
     # warning visible. The submission checks and every other warning stay strict.
-    if (path.stem == SOURCES["federation"].stem and mode == "normal"
+    companions = {SOURCES["federation"].stem, SOURCES["native"].stem}
+    if (path.stem in companions and mode == "normal"
             and run.returncode == 2 and counts["error"] == 0 and counts["warning"] == 1
             and any(n["code"] == "NORMATIVE_REFERENCE_TO_DRAFT"
                     and "draft-borror-nntp3-00." in n["desc"] for n in report["nits"])):

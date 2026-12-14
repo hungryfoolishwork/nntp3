@@ -29,6 +29,38 @@ class DraftExamples(unittest.TestCase):
                 with self.subTest(chapter=chapter.name, body=body):
                     self.assertIsInstance(decode(body), dict)
 
+    def test_native_retry(self):
+        example = (ROOT / "examples/native.md").read_text()
+        first, again = re.findall(r"```text\n(.*?)\n```", example, re.S)
+        opening, recovery = first.splitlines(), again.splitlines()
+        self.assertEqual(opening[:5], recovery[:5])
+        self.assertEqual(opening[:2], ["< 200 NNTP3 ready", "> HELLO 0.1"])
+        self.assertIn("0.1", decode(opening[2][6:])["versions"])
+        self.assertEqual(recovery[-2:], ["> QUIT", "< 205 Goodbye"])
+        for line in opening + recovery:
+            if line.startswith("< ") and "{" in line:
+                self.assertIsInstance(decode(line[6:]), dict)
+        _, verb, group, aid, post = opening[-1].split(" ", 4)
+        self.assertEqual(verb, "POST")
+        self.assertEqual(UUID(aid).version, 4)
+        request, reply = re.search(r"```http\n(.*?)\n```", example, re.S)[1].split("\n\nHTTP/1.1 ")
+        self.assertEqual(request.splitlines()[0],
+                         f"PUT /nntp3/0.1/groups/{group}/articles/{aid} HTTP/1.1")
+        self.assertEqual(decode(request.split("\n\n")[1]), decode(post))
+        self.assertTrue(reply.startswith("200 OK\n"))
+        self.assertEqual(decode(reply.split("\n\n")[1]), {"id": aid})
+        resume, page, changed, error, poll, quiet = recovery[5:-2]
+        before, after = decode(opening[-2][6:]), decode(page[6:])
+        self.assertEqual(resume, f'> SYNC {group} ' + json.dumps(
+            {"since": before["state"]}, separators=(",", ":")))
+        self.assertEqual([item["id"] for item in after["changes"]], [aid])
+        self.assertEqual(after["changes"][0]["subject"], decode(post)["subject"])
+        self.assertTrue(changed.startswith(f"> POST {group} {aid} "))
+        self.assertNotEqual(decode(changed.split(" ", 4)[4]), decode(post))
+        self.assertEqual(error, '< 409 {"error":"conflict"}')
+        self.assertEqual(decode(poll.split(" ", 3)[3]), {"since": after["state"]})
+        self.assertEqual(decode(quiet[6:]), dict(after, changes=[]))
+
     def test_federation(self):
         fixture = decode((ROOT / "conformance/testdata/federation.json").read_text())
         draft = (ROOT / "ietf/draft-borror-nntp3-federation-00.md").read_text()

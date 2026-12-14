@@ -10,6 +10,24 @@ python3 conformance/check.py -v
 
 The checker reads the [worked exchange](../examples/private-group.md) directly. It parses the HTTP examples and JSON blocks, follows the issued IDs and cursors, reconstructs the thread and checks Ada's unread list. It checks the duplicate reply and both devices' results after revocation. It also checks the [federation exchange](../examples/federation.md) against the companion draft and [signing vector](testdata/federation.json), including the canonical record hash. This offline check makes no network requests. Signature and TLS verification run separately.
 
+## Try native TLS
+
+The offline checker also checks the [native retry transcript](../examples/native.md). For a live test, enable both listeners on a **disposable** board and explicitly authorize both endpoints to receive the same temporary owner token. The [independent client](native.py) needs Python 3.9 or later with TLS 1.3. The addresses below are examples. It creates a private group and article and leaves them on the server.
+
+```sh
+python3 conformance/native.py https://127.0.0.1:8443 nntp3://127.0.0.1:7443 --ca cert.pem < owner-token
+```
+
+| Case | What to verify |
+| --- | --- |
+| N1 | Both endpoints give the same server ID and account. Membership changes and invitation withdrawal are immediately visible. |
+| N2 | Publish natively, repeat over HTTPS and alter the same ID. Expect 201, 200 and 409, with one creation. |
+| N3 | Continue a cursor on the other transport. Set the read flag in both directions. Check WAIT when available. |
+| N4 | Exchange a file containing CRLF, NUL and command text. The following command must remain aligned. |
+| N5 | An invalid cursor returns 409. A duplicate JSON field returns 400. QUIT leaves the token usable. |
+
+The Python check covers the main exchange. Also try a dropped upload, an expired session while connected, a core-only server, certificate failure and downgrade refusal. Test a changed server ID before transmitting any secret. Compare the results with the [native command rules](../specification/0010-native.md).
+
 ## Try federation locally
 
 Run from the repository root with Go 1.25 or later. The [test](federation_test.go) uses only the Go standard library and temporary loopback HTTPS listeners. It creates no accounts and contacts no remote service.

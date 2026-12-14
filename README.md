@@ -38,8 +38,11 @@ Fetching a body leaves it unread. Use `PUT /groups/{g}/articles/{id}/read` to ch
 | [0007 · Attachments](specification/0007-attachments.md) | How can I share a file with a private group? |
 | [0008 · Live updates](specification/0008-live-updates.md) | How does an open reader notice a new reply without a refresh? |
 | [0009 · Selective federation](specification/0009-federation.md) | How can several servers host one discussion while other groups stay private? |
+| [0010 · Native TLS transport](specification/0010-native.md) | How can a terminal reader use the same groups and cursors over a line protocol? |
 
-[Conformance cases](conformance/README.md) describe the behavior two implementations should be able to demonstrate together. Check both worked exchanges locally with `python3 conformance/check.py` from this directory. The check uses only the standard library and makes no network requests.
+[Conformance cases](conformance/README.md) describe the behavior two implementations should be able to demonstrate together. Check the worked exchanges locally with `python3 conformance/check.py` from this directory. The check uses only the standard library and makes no network requests.
+
+The [native transport companion](ietf/draft-borror-nntp3-native-00.md) adds an optional TLS listener alongside HTTPS. [Follow a post across both transports](examples/native.md) or [run the independent client](conformance/README.md#try-native-tls). A server can continue to offer HTTPS alone.
 
 ## Post-quantum migration
 
