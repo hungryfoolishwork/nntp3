@@ -4,7 +4,7 @@
 
 Host a discussion on a computer you control. Invite a friend who uses a different newsreader. Each of you can read offline, reply and pick up on another device. The server decides who may participate, and the group stays on that server.
 
-[**Follow the complete conversation →**](examples/private-group.md) · [Implementations](implementations.md) · [Conformance](conformance/README.md) · [Contribute](CONTRIBUTING.md)
+[**Follow the complete conversation →**](examples/private-group.md) · [Implementations](implementations.md) · [Conformance](conformance/README.md) · [Internet-Draft for review](ietf/README.md) · [Contribute](CONTRIBUTING.md)
 
 This is a working proposal under the name NNTP 3.0. It has no official standards status. It uses HTTPS and JSON and has no wire compatibility requirement with earlier versions of NNTP. Anyone can implement it without a particular service, library or reference implementation.
 
