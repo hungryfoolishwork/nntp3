@@ -44,3 +44,7 @@ On redemption the same membership ID acquires an account and `expires` becomes n
 **The removal takes effect across all sessions before success is acknowledged.** Order competing writes and revocations atomically. A write cannot commit against a removed grant. Recheck authorization when preparing each response, including paginated sync and duplicate PUTs. Responses already sent and copies already downloaded cannot be withdrawn.
 
 After removal, omit the group from lists and return `404 not_found` for all its operations, even with a previously valid article ID or cursor. Keep the account, other memberships and published articles intact. A new invitation creates a new membership with fresh reading state. See [synchronization](reader/synchronization.md) for cache handling.
+
+## Customize a group
+
+When [charter-1](extensions/charters.md) is advertised, any member can read the group's title, description, charter, icon and up to five ordered pins with `CHARTER g`. Only the owner can change them. The dotted name, roles and server mode stay the same.

@@ -2,7 +2,7 @@
 
 A reader opens a TCP connection and starts TLS immediately. Once the server has sent its greeting, each command receives one response. A private installation needs one listener and no HTTP service.
 
-This is the **required server transport** for wire version `0.3`. See the [core draft](../../ietf/draft-borror-nntp3-03.md), [worked exchange](../../examples/line.md) and [independent client](../../conformance/README.md#try-the-line-protocol).
+This is the **required server transport** for wire version `0.3`. See the [core draft](../../ietf/draft-borror-nntp3-04.md), [worked exchange](../../examples/line.md) and [independent client](../../conformance/README.md#try-the-line-protocol).
 
 **Check server mode before credentials.** Require a top-level `mode` of `private` or `public` on every discovery. Display the [mode](../model.md#one-mode-per-server) and pin it to the server ID. Reject missing, unknown or changed values and a private advertisement of `federation-3`. A gateway must verify and preserve the upstream mode. Both modes use the same operations. Public posts require [explicit consent](../reader/articles.md#publish).
 
@@ -22,6 +22,10 @@ Substitute the group ID for `g`, membership ID for `m` and article UUID for `id`
 | `HELLO 0.3` | 200 discovery |
 | `AUTH token` | 200 identity |
 | `ME` | 200 identity |
+| `CHARTER g` | 200 group charter |
+| `CHARTER g object` | 200 group charter |
+| `PIN g id` | 200 group charter |
+| `UNPIN g id` | 200 group charter |
 | `FINGER` | 200 own profile |
 | `FINGER g u` | 200 participant profile |
 | `PLAN object` | 200 updated profile |
@@ -40,7 +44,7 @@ Substitute the group ID for `g`, membership ID for `m` and article UUID for `id`
 | `LOGOUT` | 204, session revoked |
 | `QUIT` | 205 Goodbye, session preserved |
 
-`SYNC g` means `SYNC g {}`. `READ` takes `true` or `false`. For `READ` and `UPLOAD`, `m` identifies the caller's intended membership. `POST` carries `membershipID` in its JSON. With `sync-wait-1`, `SYNC g7 {"since":"C2","wait":15}` waits for a normal page. Upload and download require `attachments-2`. FINGER and PLAN require [profiles-1](../extensions/profiles.md). A core implementation can omit all extensions. Peer exchange uses the separate [federation protocol](../federation/README.md).
+`SYNC g` means `SYNC g {}`. `READ` takes `true` or `false`. For `READ` and `UPLOAD`, `m` identifies the caller's intended membership. `POST` carries `membershipID` in its JSON. With `sync-wait-1`, `SYNC g7 {"since":"C2","wait":15}` waits for a normal page. Upload and download require `attachments-2`. CHARTER, PIN and UNPIN require [charter-1](../extensions/charters.md). FINGER and PLAN require [profiles-1](../extensions/profiles.md). A core implementation can omit all extensions. Peer exchange uses the separate [federation protocol](../federation/README.md).
 
 ## Frame the stream
 

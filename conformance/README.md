@@ -38,6 +38,10 @@ python3 conformance/native.py https://127.0.0.1:8443/nntp3/discovery nntp://127.
 
 The Python check covers the main exchange. Also try a dropped upload, an expired session while connected, a core-only server, certificate failure and downgrade refusal. Test a changed server ID before transmitting any secret. Compare the results with the [line protocol rules](../specification/transports/line.md).
 
+### Check group charters and pins
+
+On disposable groups advertising [charter-1](../specification/extensions/charters.md), the live clients check owner-only edits, stale revisions, idempotent pinning, read-state isolation, replies, revocation and mixed transport updates. Also race six different pins, verify only five succeed and reorder the five with a conditional update. Check that a second server sharing the feed sees none of these changes.
+
 ### Check personal profiles
 
 On a disposable board advertising [profiles-1](../specification/extensions/profiles.md), the live clients write and clear test profiles. Use disposable accounts. The mixed test changes the owner profile and exercises opt-in on public servers. The single-transport tests check shared access and revocation.
@@ -73,7 +77,7 @@ These checks use synthetic in-memory peers, fixed inputs and a limited JSON subs
 
 - **F7.** Compare public and private discovery and verify that a private server has no peer channel. Use one group list on either server. A public posting requires explicit redistribution consent.
 - **F8.** Interrupt storage during a page, revoke a grant during a file transfer and inject a corrupt file. Verify atomic recovery, file integrity, and the absence of reader changes for incomplete posts.
-- **F9.** Rotate keys, revoke a signer and try a downgrade. Test malformed JSON, size limits and cross-language canonicalization. Run the [companion experiment](../ietf/draft-borror-nntp3-federation-03.md) between independent implementations.
+- **F9.** Rotate keys, revoke a signer and try a downgrade. Test malformed JSON, size limits and cross-language canonicalization. Run the [companion experiment](../ietf/draft-borror-nntp3-federation-04.md) between independent implementations.
 
 ## Exercise a live server
 

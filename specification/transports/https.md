@@ -1,6 +1,6 @@
 # Optional HTTPS mapping and gateway
 
-An operator may expose the [core commands](line.md) through HTTPS directly or via a trusted gateway. See the [HTTPS draft](../../ietf/draft-borror-nntp3-https-02.md) and [complete conversation](../../examples/private-group.md).
+An operator may expose the [core commands](line.md) through HTTPS directly or via a trusted gateway. See the [HTTPS draft](../../ietf/draft-borror-nntp3-https-03.md) and [complete conversation](../../examples/private-group.md).
 
 All requests to this interface use HTTPS with [TLS 1.3 or later](../security.md). A private installation can use a private trust anchor. Verify the server name and certificate even on a local network. Complete the handshake before sending any request. Never follow redirects, send credentials to another origin or fall back to cleartext or legacy NNTP.
 
@@ -47,6 +47,8 @@ The error body is a single object, for example `{"error":"not_found"}`. Use thes
 | 401 | `unauthorized` | Missing, invalid, expired or revoked session. Include `WWW-Authenticate: Bearer`. |
 | 403 | `forbidden` | The account lacks a permission on a visible resource |
 | 404 | `not_found` | Unknown or inaccessible resource, including an unavailable parent |
+| 409 | `charter_changed` | Stale group revision. Read the charter again before editing. |
+| 409 | `pin_limit` | More than five pinned threads |
 | 409 | `conflict` | Duplicate group name, conflicting article ID, duplicate membership or other defined conflict |
 | 409 | `membership_changed` | The write targets a different membership. Refresh the group list. |
 | 409 | `upload_required` | Missing upload grant or size mismatch |
@@ -62,7 +64,7 @@ A transport failure or 5xx can leave a write's outcome unknown. Retain the origi
 
 ## Command mapping
 
-FINGER and PLAN require [profiles-1](../extensions/profiles.md). Use the local author ID for `{u}`. Preserve authorization, no-store and replacement semantics at a gateway. Never forward reader lookups to peers.
+CHARTER, PIN and UNPIN require [charter-1](../extensions/charters.md). Send `{}` for PIN and no body for UNPIN. FINGER and PLAN require [profiles-1](../extensions/profiles.md). Use the local author ID for `{u}`. Preserve authorization, no-store and replacement semantics at a gateway. Never forward reader lookups to peers.
 
 HTTPS paths below are relative to the [discovered base path](#discovery) except discovery. `g`, `m` and `id` are a group ID, membership ID and article UUID. Replace `object` with the same one-line JSON object used by the HTTPS operation. Substitute the SHA-256 digest for `{sha256}`. Use the same input limits, roles and error objects.
 
@@ -71,6 +73,10 @@ HTTPS paths below are relative to the [discovered base path](#discovery) except 
 | `HELLO 0.3` | GET the discovery URL | 200 discovery |
 | `AUTH token` | Authenticate and `GET /me` | 200 identity |
 | `ME` | `GET /me` | 200 identity |
+| `CHARTER g` | `GET /groups/{g}/charter` | 200 group charter |
+| `CHARTER g object` | `POST /groups/{g}/charter` | 200 group charter |
+| `PIN g id` | `PUT /groups/{g}/pins/{id}` | 200 group charter |
+| `UNPIN g id` | `DELETE /groups/{g}/pins/{id}` | 200 group charter |
 | `FINGER` | `GET /me/profile` | 200 own profile |
 | `FINGER g u` | `GET /groups/{g}/profiles/{u}` | 200 participant profile |
 | `PLAN object` | `PUT /me/profile` | 200 updated profile |

@@ -9,9 +9,9 @@ import xml.etree.ElementTree as ET
 
 HERE = Path(__file__).resolve().parent
 SOURCES = {
-    "core": HERE / "draft-borror-nntp3-03.md",
-    "https": HERE / "draft-borror-nntp3-https-02.md",
-    "federation": HERE / "draft-borror-nntp3-federation-03.md",
+    "core": HERE / "draft-borror-nntp3-04.md",
+    "https": HERE / "draft-borror-nntp3-https-03.md",
+    "federation": HERE / "draft-borror-nntp3-federation-04.md",
 }
 BUILD = HERE / "build"
 CACHE = BUILD / "bib"

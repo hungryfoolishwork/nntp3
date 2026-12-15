@@ -134,6 +134,24 @@ class DraftExamples(unittest.TestCase):
             capabilities(private, line=True)
         capabilities(dict(private, mode="public"), line=True)
 
+    def test_charters(self):
+        chapter = (ROOT / "specification/extensions/charters.md").read_text()
+        exchanges = re.findall(r"^> (.*?)\n< 200 (.*)$", chapter, re.M)
+        charter = "/groups/g7/charter"
+        root = "c96d920a-9a48-4280-a046-532be1328177"
+        pin = "/groups/g7/pins/" + root
+        self.assertEqual([cmd for cmd, _ in exchanges], [
+            operation("GET", charter, None),
+            operation("POST", charter, {"revision": 0, "title": "Seed exchange"}),
+            operation("PUT", pin, {}),
+            operation("DELETE", pin, None),
+        ])
+        initial, edit, pinned, cleared = [decode(body) for _, body in exchanges]
+        self.assertEqual(initial, dict(id="g7", name="local.garden", revision=0, pinnedThreads=[]))
+        self.assertEqual(edit, dict(initial, revision=1, title="Seed exchange"))
+        self.assertEqual(pinned, dict(edit, revision=2, pinnedThreads=[root]))
+        self.assertEqual(cleared, dict(edit, revision=3))
+
     def test_profiles(self):
         chapter = (ROOT / "specification/extensions/profiles.md").read_text()
         exchanges = re.findall(r"^> (.*?)\n< 200 (.*)$", chapter, re.M)
@@ -151,14 +169,14 @@ class DraftExamples(unittest.TestCase):
         self.assertEqual(public, dict(update, originServerID="alpha", redistribute=True))
         fixture = decode((ROOT / "conformance/testdata/profile.json").read_text())
         record = fixture["envelope"]["record"]
-        draft = (ROOT / "ietf/draft-borror-nntp3-federation-03.md").read_text()
+        draft = (ROOT / "ietf/draft-borror-nntp3-federation-04.md").read_text()
         self.assertIn(record, [decode(b) for b in re.findall(r"~~~json\n(.*?)\n~~~", draft, re.S)])
         raw = json.dumps(record, sort_keys=True, separators=(",", ":")).encode()
         self.assertEqual(hashlib.sha256(raw).hexdigest(), fixture["recordHash"])
 
     def test_federation(self):
         fixture = decode((ROOT / "conformance/testdata/federation.json").read_text())
-        draft = (ROOT / "ietf/draft-borror-nntp3-federation-03.md").read_text()
+        draft = (ROOT / "ietf/draft-borror-nntp3-federation-04.md").read_text()
         example = (ROOT / "examples/federation.md").read_text()
         record = fixture["envelope"]["record"]
         self.assertEqual(set(record), {"format", "alg", "keyID", "originServerID", "sharedGroupID",

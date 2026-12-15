@@ -2,7 +2,7 @@
 
 NNTP 3.0 wire version `0.3` reserves peer exchange for **public servers**. Public means every published article and attachment may be redistributed, even before the operator establishes the first feed. Private servers never offer a peer listener, send articles to peers or accept imports. For confidential discussions, run a separate private server with its own identity, storage and namespace.
 
-The [public federation draft](../../ietf/draft-borror-nntp3-federation-03.md) defines `federation-3`. See a [three-server relay](../../examples/federation.md) and [run it locally](../../conformance/README.md#try-federation-locally).
+The [public federation draft](../../ietf/draft-borror-nntp3-federation-04.md) defines `federation-3`. See a [three-server relay](../../examples/federation.md) and [run it locally](../../conformance/README.md#try-federation-locally).
 
 ## Connect two public servers
 
@@ -45,6 +45,10 @@ A withdrawn grant stops new transfers on that link. Recipients can retain and re
 
 The [migration plan](../security.md#migration-plan) applies hop by hop. Peers can require hybrid key agreement. The current Ed25519 article signatures and conventional certificate authentication are classical. A future signing profile needs a new signed format and explicit verification rules.
 
+## Local group settings
+
+The [charter and pins](../extensions/charters.md) belong to each local group, including on a shared feed. A local owner can pin a visible imported root. Remove the pin when hiding the root. Keep all customization out of peer negotiation, signed records and feed cursors.
+
 ## Profiles
 
 Personal profiles are an optional second exchange on a public feed. The supplier advertises `extensions` containing `profiles-1` in its PEER success object. A receiver uses a known, accepted article as the reference. It does not need a remote account name, directory or new endpoint.
@@ -58,4 +62,4 @@ Personal profiles are an optional second exchange on a public feed. The supplier
 3. Check the tuple, origin key, signature and schema. Accept a higher revision, ignore older or identical records and isolate conflicting same-revision records. A signed `profile:null` removes the displayed profile. Keep its revision and digest to prevent replay. Forward accepted records unchanged.
 4. Refresh profiles in bounded background batches even when the article feed is quiet. Never contact peers in response to a reader click. Only expose a profile with local access to a visible article. Keep PULL, article IDs and read state unchanged.
 
-On withdrawal, clearing or loss of access, the origin signs a higher null revision for each affected exported alias. This cannot erase copies already retained. The [federation draft](../../ietf/draft-borror-nntp3-federation-03.md) defines the full exchange.
+On withdrawal, clearing or loss of access, the origin signs a higher null revision for each affected exported alias. This cannot erase copies already retained. The [federation draft](../../ietf/draft-borror-nntp3-federation-04.md) defines the full exchange.

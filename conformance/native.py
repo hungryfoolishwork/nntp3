@@ -66,6 +66,18 @@ def exercise(web, stream, token, public=False):
     assert command(f"POST {g} {article} " + json.dumps(post, ensure_ascii=False), 201) == {"id": article}
     assert web.call("PUT", target, post) == {"id": article}
     assert command(f"POST {g} {article} " + json.dumps(dict(post, body="other")), 409) == {"error": "conflict"}
+    if "charter-1" in set(extensions) & web.extensions:
+        charter = path + "/charter"
+        assert command(f"CHARTER {g}") == web.call("GET", charter)
+        edit = {"revision": 0, "charter": "Bring seeds."}
+        saved = command(f"CHARTER {g} " + json.dumps(edit))
+        assert saved == web.call("GET", charter) and saved["charter"] == edit["charter"]
+        pin = path + "/pins/" + article
+        pinned = web.call("PUT", pin, {})
+        assert pinned["pinnedThreads"] == [article] and command(f"PIN {g} {article}") == pinned
+        assert command(f"UNPIN {g} {article}") == web.call("DELETE", pin)
+        assert web.call("GET", charter)["pinnedThreads"] == []
+
     changes = web.call("POST", path + "/sync", {"since": start["cursor"]})
     if "sync-wait-1" in extensions:
         query = json.dumps({"since": start["cursor"], "wait": 15})

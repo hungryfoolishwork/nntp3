@@ -8,13 +8,15 @@ These local review copies describe [wire version 0.3](../specification/README.md
 
 | Document | Scope |
 | --- | --- |
-| [Network News Transfer Protocol 3.0 (NNTP 3.0)](draft-borror-nntp3-03.md) | Server modes and threaded discussion over TCP with TLS, attachments, profiles and long polling |
-| [NNTP 3.0 Public Federation](draft-borror-nntp3-federation-03.md) | Public servers only, with `PEER`, `PULL`, `FETCH` and optional `PROFILE` over mutual TLS |
-| [NNTP 3.0 over HTTPS](draft-borror-nntp3-https-02.md) | Optional HTTP mapping and trusted gateway to a native server |
+| [Network News Transfer Protocol 3.0 (NNTP 3.0)](draft-borror-nntp3-04.md) | Server modes and threaded discussion over TCP with TLS, attachments, profiles, group charters, pins and long polling |
+| [NNTP 3.0 Public Federation](draft-borror-nntp3-federation-04.md) | Public servers only, with `PEER`, `PULL`, `FETCH` and optional `PROFILE` over mutual TLS |
+| [NNTP 3.0 over HTTPS](draft-borror-nntp3-https-03.md) | Optional HTTP mapping and trusted gateway to a native server |
 
 ## Earlier revisions
 
-The previous 0.3 sources are [core 02](draft-borror-nntp3-02.md), [federation 02](draft-borror-nntp3-federation-02.md) and [HTTPS 01](draft-borror-nntp3-https-01.md). These working revisions add optional `profiles-1` without changing the base wire version.
+The previous 0.3 sources are [core 03](draft-borror-nntp3-03.md), [federation 03](draft-borror-nntp3-federation-03.md) and [HTTPS 02](draft-borror-nntp3-https-02.md). The new working revisions define optional `charter-1` for local group metadata and ordered pins.
+
+Earlier 0.3 sources include [core 02](draft-borror-nntp3-02.md), [federation 02](draft-borror-nntp3-federation-02.md) and [HTTPS 01](draft-borror-nntp3-https-01.md). Their successors added optional `profiles-1` without changing the base wire version.
 
 Previous sources for wire 0.2 remain available in [core 01](draft-borror-nntp3-01.md), [federation 01](draft-borror-nntp3-federation-01.md) and [HTTPS 00](draft-borror-nntp3-https-00.md).
 
@@ -53,9 +55,9 @@ python3 ietf/build.py --draft https --check
 
 The first build retrieves public RFC bibliography entries from the IETF. Until the new core is published, the build resolves each companion's core reference from the local core source. Once the RFC entries are cached, `python3 ietf/build.py --offline --check` reuses them. The build has no upload step.
 
-The default build selects the core. Use `--draft federation` or `--draft https` to build a companion, including in offline mode. Open the matching HTML file under `ietf/build/`, for example `draft-borror-nntp3-https-02.html`. The same directory contains paginated plain text (`.txt`) and self-contained RFCXML (`.xml`). Edit the Markdown source and rebuild. Git ignores the generated files and bibliography cache.
+The default build selects the core. Use `--draft federation` or `--draft https` to build a companion, including in offline mode. Open the matching HTML file under `ietf/build/`, for example `draft-borror-nntp3-https-03.html`. The same directory contains paginated plain text (`.txt`) and self-contained RFCXML (`.xml`). Edit the Markdown source and rebuild. Git ignores the generated files and bibliography cache.
 
-`--check` runs [idnits](https://github.com/ietf-tools/idnits) in normal and submission modes on the XML and text. Errors and warnings fail the build with one documented exception. The normal check reports `NORMATIVE_REFERENCE_TO_DRAFT` for each companion's required reference to `draft-borror-nntp3-03`. This is a real publication dependency. A companion cannot become an RFC ahead of its core dependency. Submission mode remains strict. Offline checks skip Datatracker and live RFC metadata lookups. Run `python3 conformance/check.py` separately to check the worked exchanges.
+`--check` runs [idnits](https://github.com/ietf-tools/idnits) in normal and submission modes on the XML and text. Errors and warnings fail the build with one documented exception. The normal check reports `NORMATIVE_REFERENCE_TO_DRAFT` for each companion's required reference to `draft-borror-nntp3-04`. This is a real publication dependency. A companion cannot become an RFC ahead of its core dependency. Submission mode remains strict. Offline checks skip Datatracker and live RFC metadata lookups. Run `python3 conformance/check.py` separately to check the worked exchanges.
 
 ## Revising the document
 

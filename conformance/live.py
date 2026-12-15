@@ -143,8 +143,32 @@ def exercise(owner, guest):
     assert article["id"] == root and article["author"] == author and view["reader"] == {"read": False}
     assert not {"body", "read", "membershipID"} & article.keys()
     assert guest.call("GET", articles + root) == dict(view, article=dict(article, body=post["body"]))
+    charters = "charter-1" in guest.extensions & owner.extensions
+    if charters:
+        charter = path + "/charter"
+        pin = path + "/pins/" + root
+        initial = guest.call("GET", charter)
+        assert initial["revision"] == 0 and initial["pinnedThreads"] == []
+        assert initial["id"] == first["id"] and initial["name"] == first["name"]
+        edit = {"revision": 0, "title": "Seed exchange"}
+        assert guest.call("POST", charter, edit, 403) == {"error": "forbidden"}
+        assert guest.call("PUT", pin, {}, 403) == {"error": "forbidden"}
+        assert guest.call("GET", other + "/charter", status=404) == hidden
+        owner.call("POST", charter, edit)
+        pinned = owner.call("PUT", pin, {})
+        assert pinned["pinnedThreads"] == [root] and pinned["revision"] == 2
+        assert owner.call("PUT", pin, {}) == pinned
+        assert guest.call("GET", charter) == pinned
+        assert owner.call("POST", charter, edit, 409) == {"error": "charter_changed"}
+        assert owner.call("DELETE", pin)["pinnedThreads"] == []
+        unchanged = guest.call("POST", sync, {"since": page["cursor"]})
+        assert unchanged["cursor"] == page["cursor"] and unchanged["changes"] == []
+        assert guest.call("GET", articles + root)["reader"] == {"read": False}
+
     body = {"membershipID": grant["id"], "parentID": root, "body": "Saturday?"}
     guest.call("PUT", articles + reply, body, 201)
+    if charters:
+        owner.call("PUT", path + "/pins/" + reply, {}, 400)
     owner.call("PUT", articles + nested, {"membershipID": first["membershipID"], "parentID": reply, "body": "Yes"}, 201)
     last = guest.call("GET", articles + nested)["article"]
     assert last["threadID"] == root and last["parentID"] == reply
@@ -200,6 +224,8 @@ def exercise(owner, guest):
     assert joined_again["group"] == dict(second, membershipID=invite["id"], role="reader")
     guest.call("PUT", other + "/articles/" + root, dict(post, membershipID=invite["id"]), 403)
     owner.call("DELETE", path + "/memberships/" + grant["id"], status=204)
+    if charters:
+        assert guest.call("GET", charter, status=404) == hidden
     if profiles:
         assert owner.call("GET", path + participant, status=404) == hidden
         assert guest.call("PUT", "/me/profile", {}) == dict(original, revision=2)
@@ -231,7 +257,7 @@ def exercise(owner, guest):
     guest.call("DELETE", "/session", status=204)
     guest.call("GET", "/me", status=401)
     print("Private groups, threads, retry, paged sync, read privacy and revocation passed")
-    for name in sorted(guest.extensions & {"sync-wait-1", "attachments-2", "profiles-1"}):
+    for name in sorted(guest.extensions & {"sync-wait-1", "attachments-2", "profiles-1", "charter-1"}):
         print(name, "passed")
 
 

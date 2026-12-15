@@ -15,7 +15,7 @@ A reader synchronizes a personal view of a group. A server can share immutable a
 | Model | [Identity, articles and reader views](model.md) |
 | Reader protocol | [Accounts, joining and memberships](reader/access.md) · [Articles and threads](reader/articles.md) · [Synchronization and recovery](reader/synchronization.md) |
 | Administration | [Create groups, invite and revoke](administration.md) |
-| Extensions | [Personal profiles](extensions/profiles.md) · [Attachments](extensions/attachments.md) · [Long polling](extensions/long-polling.md) |
+| Extensions | [Group charters and pins](extensions/charters.md) · [Personal profiles](extensions/profiles.md) · [Attachments](extensions/attachments.md) · [Long polling](extensions/long-polling.md) |
 | Federation | [Public servers and peer exchange](federation/README.md) |
 | Transports | [Core TCP/TLS protocol](transports/line.md) · [Optional HTTPS mapping](transports/https.md) |
 | Security | [Baseline and deployment policies](security.md) |
@@ -41,7 +41,7 @@ Draft 0.3 defines the client-to-server exchange. It retains groups, articles, re
 
 “Must” denotes a requirement, “should” a recommendation and “may” a choice. Examples, rationale, migration plans and test cases explain those rules. If an example disagrees with a rule, correct the example.
 
-[Personal profiles](extensions/profiles.md), [attachments](extensions/attachments.md) and [long polling](extensions/long-polling.md) are optional. Their rules apply when advertised and used. [Public federation](federation/README.md) adds optional server-to-server feeds over mutually authenticated TLS on public servers only. Use the same reader commands on both server modes. A server can offer [HTTPS](transports/https.md) directly or through a trusted gateway.
+[Group charters and pins](extensions/charters.md), [personal profiles](extensions/profiles.md), [attachments](extensions/attachments.md) and [long polling](extensions/long-polling.md) are optional. Their rules apply when advertised and used. [Public federation](federation/README.md) adds optional server-to-server feeds over mutually authenticated TLS on public servers only. Use the same reader commands on both server modes. A server can offer [HTTPS](transports/https.md) directly or through a trusted gateway.
 
 A core server implements every core operation. A client implements the operations it uses and follows their rules, including privacy and error handling. A reader can omit administration. Neither side can require a private extension for a core operation.
 

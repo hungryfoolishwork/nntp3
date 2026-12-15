@@ -71,6 +71,11 @@ def operation(method, path, data):
         return "GROUPS" if method == "GET" else "CREATE " + obj
     assert parts[0] == "groups"
     group, kind = parts[1:3]
+    if kind == "charter":
+        return f"CHARTER {group}" + (" " + obj if method == "POST" else "")
+    if kind == "pins":
+        verb = "PIN" if method == "PUT" else "UNPIN"
+        return f"{verb} {group} {parts[3]}"
     if kind == "profiles":
         return f"FINGER {group} {parts[3]}"
     if kind == "memberships":
