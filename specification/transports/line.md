@@ -2,13 +2,15 @@
 
 A reader opens a TCP connection and starts TLS immediately. Once the server has sent its greeting, each command receives one response. A private installation needs one listener and no HTTP service.
 
-This is the **required server transport** for wire version `0.2`. See the [core draft](../../ietf/draft-borror-nntp3-01.md), [worked exchange](../../examples/line.md) and [independent client](../../conformance/README.md#try-the-line-protocol).
+This is the **required server transport** for wire version `0.3`. See the [core draft](../../ietf/draft-borror-nntp3-02.md), [worked exchange](../../examples/line.md) and [independent client](../../conformance/README.md#try-the-line-protocol).
+
+**Check server mode before credentials.** Require a top-level `mode` of `private` or `public` on every discovery. Display the [mode](../model.md#one-mode-per-server) and pin it to the server ID. Reject missing, unknown or changed values and a private advertisement of `federation-3`. A gateway must verify and preserve the upstream mode. Both modes use the same operations. Public posts require [explicit consent](../reader/articles.md#publish).
 
 ## Open a connection
 
 1. Obtain the native hostname, TCP port and trust configuration directly from the operator. Never infer an alternative address or transfer credentials based on a server ID alone.
 2. Establish TLS 1.3 or later immediately. Verify the certificate and expected identity. Apply the same [hybrid policy](../security.md#optional-policy-for-hybrid-key-agreement) when required. A failed handshake ends the attempt. There is no cleartext TCP mode, automatic fallback or legacy NNTP negotiation.
-3. Expect `200 NNTP3 ready`, then send `HELLO 0.2`. Require `serverID` and an entry for `0.2` listing this listener's extensions before sending any secret. The line protocol omits `basePath`. A minimal reply is `200 {"serverID":"s1","versions":{"0.2":{"extensions":[]}}}`. Discover again on reconnect.
+3. Expect `200 NNTP3 ready`, then send `HELLO 0.3`. Require `serverID`, `mode` and an entry for `0.3` listing this listener's extensions before sending any secret. The line protocol omits `basePath`. A minimal reply is `200 {"serverID":"s1","mode":"private","versions":{"0.3":{"extensions":[]}}}`. Discover again on reconnect.
 4. Send `AUTH token` and check the returned account. For a new account, redeem an invitation with `JOIN` first and then authenticate with the returned token. A failed AUTH closes the connection. Commands requiring authentication before AUTH return 401 and close. A second AUTH on an authenticated connection is a protocol error. Check current authorization on **every** command.
 
 ## Map the operations
@@ -17,12 +19,12 @@ Substitute the group ID for `g`, membership ID for `m` and article UUID for `id`
 
 | Command | Success |
 | --- | --- |
-| `HELLO 0.2` | 200 discovery |
+| `HELLO 0.3` | 200 discovery |
 | `AUTH token` | 200 identity |
 | `ME` | 200 identity |
 | `JOIN object` | 201 new account or 200 existing account |
 | `GROUPS` | 200 memberships |
-| `CREATE object` | 201 private group |
+| `CREATE object` | 201 group |
 | `MEMBERS g` | 200 membership list |
 | `INVITE g object` | 201 invitation |
 | `REMOVE g m` | 204 |
@@ -35,7 +37,7 @@ Substitute the group ID for `g`, membership ID for `m` and article UUID for `id`
 | `LOGOUT` | 204, session revoked |
 | `QUIT` | 205 Goodbye, session preserved |
 
-`SYNC g` means `SYNC g {}`. `READ` takes `true` or `false`. For `READ` and `UPLOAD`, `m` identifies the caller's intended membership. `POST` carries `membershipID` in its JSON. With `sync-wait-1`, `SYNC g7 {"since":"C2","wait":15}` waits for a normal page. Upload and download require `attachments-2`. An implementation can omit both extensions. A server offering shared groups adds `SHARED` commands. Peer exchange uses the separate [federation protocol](../federation/README.md).
+`SYNC g` means `SYNC g {}`. `READ` takes `true` or `false`. For `READ` and `UPLOAD`, `m` identifies the caller's intended membership. `POST` carries `membershipID` in its JSON. With `sync-wait-1`, `SYNC g7 {"since":"C2","wait":15}` waits for a normal page. Upload and download require `attachments-2`. An implementation can omit both extensions. Peer exchange uses the separate [federation protocol](../federation/README.md).
 
 ## Frame the stream
 
@@ -67,7 +69,7 @@ The error body is a single object, for example `{"error":"not_found"}`. Use thes
 | 401 | `unauthorized` | Missing, invalid, expired or revoked session. Close the connection. |
 | 403 | `forbidden` | The account lacks a permission on a visible resource |
 | 404 | `not_found` | Unknown or inaccessible resource, including an unavailable parent |
-| 409 | `conflict` | Conflicting article ID, duplicate membership or other defined conflict |
+| 409 | `conflict` | Duplicate group name, conflicting article ID, duplicate membership or other defined conflict |
 | 409 | `membership_changed` | The write targets a different membership. Refresh the group list. |
 | 409 | `upload_required` | Missing upload grant or size mismatch |
 | 409 | `reset` | The reader must restart synchronization for a visible group |

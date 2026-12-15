@@ -1,8 +1,10 @@
 # Optional HTTPS mapping and gateway
 
-An operator may expose the [core commands](line.md) through HTTPS directly or via a trusted gateway. See the [HTTPS draft](../../ietf/draft-borror-nntp3-https-00.md) and [complete conversation](../../examples/private-group.md).
+An operator may expose the [core commands](line.md) through HTTPS directly or via a trusted gateway. See the [HTTPS draft](../../ietf/draft-borror-nntp3-https-01.md) and [complete conversation](../../examples/private-group.md).
 
 All requests to this interface use HTTPS with [TLS 1.3 or later](../security.md). A private installation can use a private trust anchor. Verify the server name and certificate even on a local network. Complete the handshake before sending any request. Never follow redirects, send credentials to another origin or fall back to cleartext or legacy NNTP.
+
+**Check server mode before credentials.** Require a top-level `mode` of `private` or `public` on every discovery. Display the [mode](../model.md#one-mode-per-server) and pin it to the server ID. Reject missing, unknown or changed values and a private advertisement of `federation-3`. A gateway must verify and preserve the upstream mode. Both modes use the same operations. Public posts require [explicit consent](../reader/articles.md#publish).
 
 ## Discovery
 
@@ -11,15 +13,16 @@ Start with an operator-supplied HTTPS discovery URL, for example `https://board.
 ```json
 {
   "serverID": "s1",
+  "mode": "private",
   "versions": {
-    "0.2": {"basePath":"/nntp3/0.2","extensions":["attachments-2","sync-wait-1"]}
+    "0.3": {"basePath":"/nntp3/0.3","extensions":["attachments-2","sync-wait-1"]}
   }
 }
 ```
 
-1. Require `serverID` and an entry for exactly `0.2`. Ignore other versions. The entry must contain a `basePath` and an `extensions` array of distinct strings. Stop before sending secrets, cursors or queued work on missing or invalid discovery.
-2. Both the discovery path and `basePath` consist of one or more slash-prefixed segments matching `[A-Za-z0-9_-][A-Za-z0-9._-]*`. No credentials, authority in a path, escapes, empty segments, query or fragment are allowed. Append operation suffixes directly to `basePath` on the enrolled HTTPS origin. For the example, `GET /me` becomes `GET /nntp3/0.2/me`. No prefix is reserved.
-3. Use only the selected version's extensions. A core-only server supplies `[]`. A server offering [shared groups](../federation/README.md) lists `federation-2` independently. Ignore unknown names and request extensions explicitly. Discovery cannot relax local transport policy.
+1. Require `serverID`, `mode` and an entry for exactly `0.3`. Ignore other versions. The entry must contain a `basePath` and an `extensions` array of distinct strings. Stop before sending secrets, cursors or queued work on missing or invalid discovery.
+2. Both the discovery path and `basePath` consist of one or more slash-prefixed segments matching `[A-Za-z0-9_-][A-Za-z0-9._-]*`. No credentials, authority in a path, escapes, empty segments, query or fragment are allowed. Append operation suffixes directly to `basePath` on the enrolled HTTPS origin. For the example, `GET /me` becomes `GET /nntp3/0.3/me`. No prefix is reserved.
+3. Use only the selected version's extensions. A core-only server supplies `[]`. A public server offering [peer feeds](../federation/README.md) lists `federation-3` independently. Ignore unknown names and request extensions explicitly. Discovery cannot relax local transport policy.
 4. Repeat discovery on reconnect. Require explicit enrollment after any change to the discovery URL, server ID or selected base path. Keys and certificates may rotate without changing the server ID.
 
 Only the fields above are public. Exclude group names, accounts, counts, activity and administrative information. Servers also offering 0.1 keep its original discovery document on a separate path.
@@ -44,7 +47,7 @@ The error body is a single object, for example `{"error":"not_found"}`. Use thes
 | 401 | `unauthorized` | Missing, invalid, expired or revoked session. Include `WWW-Authenticate: Bearer`. |
 | 403 | `forbidden` | The account lacks a permission on a visible resource |
 | 404 | `not_found` | Unknown or inaccessible resource, including an unavailable parent |
-| 409 | `conflict` | Conflicting article ID, duplicate membership or other defined conflict |
+| 409 | `conflict` | Duplicate group name, conflicting article ID, duplicate membership or other defined conflict |
 | 409 | `membership_changed` | The write targets a different membership. Refresh the group list. |
 | 409 | `upload_required` | Missing upload grant or size mismatch |
 | 409 | `reset` | The reader must restart synchronization for a visible group |
@@ -63,12 +66,12 @@ HTTPS paths below are relative to the [discovered base path](#discovery) except 
 
 | Command | HTTPS equivalent | Success |
 | --- | --- | --- |
-| `HELLO 0.2` | GET the discovery URL | 200 discovery |
+| `HELLO 0.3` | GET the discovery URL | 200 discovery |
 | `AUTH token` | Authenticate and `GET /me` | 200 identity |
 | `ME` | `GET /me` | 200 identity |
 | `JOIN object` | `POST /join` | 201 new account or 200 existing account |
 | `GROUPS` | `GET /groups` | 200 memberships |
-| `CREATE object` | `POST /groups` | 201 private group |
+| `CREATE object` | `POST /groups` | 201 group |
 | `MEMBERS g` | `GET /groups/{g}/memberships` | 200 membership list |
 | `INVITE g object` | `POST /groups/{g}/memberships` | 201 invitation |
 | `REMOVE g m` | `DELETE /groups/{g}/memberships/{m}` | 204 |
@@ -81,7 +84,7 @@ HTTPS paths below are relative to the [discovered base path](#discovery) except 
 | `LOGOUT` | `DELETE /session` | 204, session revoked |
 | `QUIT` | Close the connection | 205 Goodbye, session preserved |
 
-Use `{}` for a short SYNC. For READ send `{"membershipID":"m2","read":true}` with the intended membership and boolean. Transfer files as `application/octet-stream` with no BYTES line. Return `Content-Disposition: attachment` on a successful download. For shared groups insert `federation/` before `groups` or `join` when mapping a `SHARED` command. Peer sessions are separate.
+Use `{}` for a short SYNC. For READ send `{"membershipID":"m2","read":true}` with the intended membership and boolean. Transfer files as `application/octet-stream` with no BYTES line. Return `Content-Disposition: attachment` on a successful download. Peer sessions are separate.
 
 ## Gateway
 

@@ -4,9 +4,9 @@ The operator provisions the first account, permission to create groups and an in
 
 ## Groups
 
-`CREATE object` takes `{"name":"local.garden"}`. Require `canCreateGroups`, otherwise return `403`. A name is 1–128 ASCII bytes matching `^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*$`. Names are labels and may repeat. This avoids disclosing private names through creation conflicts. Identify a group by its ID.
+`CREATE object` takes `{"name":"local.garden"}`. Require `canCreateGroups`, otherwise return `403`. A name is 1–128 ASCII bytes matching `^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*$`. Names must be unique across that logical server, including groups the creator cannot list. Authorize creation before checking the name. Atomically reject a duplicate with `409 conflict` and no group metadata. A conflict reveals name occupancy to authorized creators, so delegate creation carefully. Other servers have independent namespaces. Identify groups by stable IDs even after a rename.
 
-Create a private group and the creator's owner membership together. Return `201` and the new group as seen by this account.
+Create a group with the server’s immutable mode and the creator's owner membership together. Return `201` and the new group as seen by this account.
 
 ```json
 {"id":"g7","name":"local.garden","membershipID":"m1","role":"owner"}

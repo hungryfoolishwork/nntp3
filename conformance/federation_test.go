@@ -1,6 +1,6 @@
 // Run with go test -v conformance/federation_test.go.
 // Three loopback peers with fixed synthetic inputs. This is an executable
-// example of federation-2, not a parser or a server for untrusted traffic.
+// example of federation-3, not a parser or a server for untrusted traffic.
 package federation
 
 import (
@@ -27,10 +27,10 @@ import (
 )
 
 const (
-	version    = "federation-2"
-	public     = "3e5b6eb5-9259-45a4-a9cf-632df21f5032"
-	restricted = "3e5b6eb5-9259-45a4-a9cf-632df21f5031"
-	replyID    = "4ba57ce9-1021-4ee3-831a-a4ea4af86845"
+	version   = "federation-3"
+	public    = "3e5b6eb5-9259-45a4-a9cf-632df21f5032"
+	otherFeed = "3e5b6eb5-9259-45a4-a9cf-632df21f5031"
+	replyID   = "4ba57ce9-1021-4ee3-831a-a4ea4af86845"
 )
 
 type envelope struct {
@@ -101,15 +101,15 @@ func reply() envelope {
 	return e.sign("bravo")
 }
 
-// The two operators pin these rosters and keys before starting the tests.
-var roster = []string{"alpha", "bravo"}
+// Each operator pins trusted signing origins and keys before starting the tests.
+var trustedOrigins = []string{"alpha", "bravo"}
 
-func (e envelope) valid(supplier, receiver, sharedGroupID string) bool {
+func (e envelope) valid(sharedGroupID string) bool {
 	r := e.Record
 	// Fixture format is closed. Reader state and access grants stay local.
 	for key := range r {
 		switch key {
-		case "alg", "article", "audience", "distribution", "format", "keyID", "originServerID", "parentHash", "sharedGroupID":
+		case "alg", "article", "format", "keyID", "originServerID", "parentHash", "sharedGroupID":
 		default:
 			return false
 		}
@@ -122,38 +122,30 @@ func (e envelope) valid(supplier, receiver, sharedGroupID string) bool {
 		}
 	}
 	origin := r["originServerID"].(string)
-	if r["sharedGroupID"] != sharedGroupID || r["format"] != version || r["alg"] != "Ed25519" || r["keyID"] != "k1" || !slices.Contains(roster, origin) {
+	if r["sharedGroupID"] != sharedGroupID || r["format"] != version || r["alg"] != "Ed25519" || r["keyID"] != "k1" || !slices.Contains(trustedOrigins, origin) {
 		return false
 	}
-	switch sharedGroupID {
-	case public:
-		if r["distribution"] != "public" || string(encoded(r["audience"])) != "[]" {
-			return false
-		}
-	case restricted:
-		if origin != supplier || !slices.Contains(roster, receiver) || r["distribution"] != "restricted" || !bytes.Equal(encoded(r["audience"]), encoded(roster)) {
-			return false
-		}
-	default:
+	if sharedGroupID != public {
 		return false
 	}
+
 	sig, err := base64.RawURLEncoding.Strict().DecodeString(e.Signature)
 	return err == nil && ed25519.Verify(signingKey(origin).Public().(ed25519.PublicKey), e.input(), sig)
 }
 
 // Each fixture replica models one shared group. A cursor belongs to one supplier.
 type replica struct {
-	name, sharedGroupID string
-	cursors             map[string]string
-	visible, pending    map[string]envelope
-	seen                map[string]string
-	suppressed          map[string]bool
-	changes             []string
-	conflicts           int
+	sharedGroupID    string
+	cursors          map[string]string
+	visible, pending map[string]envelope
+	seen             map[string]string
+	suppressed       map[string]bool
+	changes          []string
+	conflicts        int
 }
 
-func newReplica(name, sharedGroupID string) *replica {
-	return &replica{name: name, sharedGroupID: sharedGroupID, cursors: map[string]string{}, visible: map[string]envelope{},
+func newReplica(sharedGroupID string) *replica {
+	return &replica{sharedGroupID: sharedGroupID, cursors: map[string]string{}, visible: map[string]envelope{},
 		pending: map[string]envelope{}, seen: map[string]string{}, suppressed: map[string]bool{}}
 }
 
@@ -163,7 +155,7 @@ func (r *replica) accept(supplier string, p page) bool {
 		return false
 	}
 	for _, e := range p.Records {
-		if !e.valid(supplier, r.name, r.sharedGroupID) {
+		if !e.valid(r.sharedGroupID) {
 			return false
 		}
 	}
@@ -307,7 +299,7 @@ func (p *peer) session(c *tls.Conn, pins map[string]string) {
 			return
 		}
 		if !ready {
-			id, ok := strings.CutPrefix(text, "PEER 0.2 ")
+			id, ok := strings.CutPrefix(text, "PEER 0.3 ")
 			if !ok || id == "" || strings.Contains(id, " ") {
 				failure(c, 400, "invalid_request")
 				return
@@ -355,19 +347,20 @@ func (p *peer) serve(name string, w io.Writer, verb string, q request) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	g := p.grants[[2]string{name, q.SharedGroupID}]
-	if g == 0 || (q.SharedGroupID != public && (q.SharedGroupID != restricted || !slices.Contains(roster, name))) {
+	if g == 0 || q.SharedGroupID != public {
 		failure(w, 404, "not_found")
 		return
 	}
 	var feed []envelope
 	for _, e := range p.history {
-		if e.Record["sharedGroupID"] != q.SharedGroupID || (q.SharedGroupID == restricted && e.Record["originServerID"] != p.name) {
+		if e.Record["sharedGroupID"] != q.SharedGroupID {
 			continue
 		}
 		feed = append(feed, e)
 		if verb == "FETCH" && e.id() == q.ID {
-			files, _ := e.article()["attachments"].([]map[string]any)
-			for _, file := range files {
+			files, _ := e.article()["attachments"].([]any)
+			for _, raw := range files {
+				file, _ := raw.(map[string]any)
 				if file["sha256"] == q.SHA256 && q.SHA256 == digest([]byte("abc")) {
 					io.WriteString(w, "200 BYTES 3\r\nabc")
 					return
@@ -422,10 +415,10 @@ func (p *peer) connect(t *testing.T, supplier *peer) (*tls.Conn, *bufio.Reader) 
 func TestPeerIsolation(t *testing.T) {
 	a, b, _ := network(t)
 	for _, probe := range []struct{ cmd, expected string }{
-		{"HELLO 0.2", "400 {\"error\":\"invalid_request\"}"},
+		{"HELLO 0.3", "400 {\"error\":\"invalid_request\"}"},
 		{"AUTH reader", "400 {\"error\":\"invalid_request\"}"},
 		{"PULL {}", "400 {\"error\":\"invalid_request\"}"},
-		{"PEER 0.2 cedar", "404 {\"error\":\"not_found\"}"},
+		{"PEER 0.3 cedar", "404 {\"error\":\"not_found\"}"},
 	} {
 		c, r := b.connect(t, a)
 		fmt.Fprintf(c, "%s\r\n", probe.cmd)
@@ -443,7 +436,7 @@ func (p *peer) exchange(t *testing.T, supplier *peer, q request, status int) []b
 	t.Helper()
 	c, r := p.connect(t, supplier)
 	defer c.Close()
-	fmt.Fprintf(c, "PEER 0.2 %s\r\n", p.name)
+	fmt.Fprintf(c, "PEER 0.3 %s\r\n", p.name)
 	var got struct{ ServerID, Protocol string }
 	hello, ok := strings.CutPrefix(must(r.ReadString('\n')), "200 ")
 	if !ok || json.Unmarshal([]byte(hello), &got) != nil || got.ServerID != supplier.name || got.Protocol != version {
@@ -499,13 +492,13 @@ func TestPublicDiscussion(t *testing.T) {
 	c.grant("alpha", public, 1)
 	a.publish(root())
 	first := b.pull(t, a, public, "")
-	atBravo := newReplica("bravo", public)
+	atBravo := newReplica(public)
 	if !atBravo.accept("alpha", first) || len(atBravo.visible) != 1 {
 		t.Fatal("missing root at Bravo")
 	}
 	b.publish(atBravo.visible[root().id()])
 	b.publish(reply())
-	atCedar := newReplica("cedar", public)
+	atCedar := newReplica(public)
 	viaBravo := c.pull(t, b, public, "")
 	if !viaBravo.More || !atCedar.accept("bravo", viaBravo) || !atCedar.accept("alpha", c.pull(t, a, public, "")) ||
 		len(atCedar.changes) != 1 || len(atCedar.cursors) != 2 {
@@ -520,7 +513,7 @@ func TestPublicDiscussion(t *testing.T) {
 		t.Fatal("unstable idle position")
 	}
 	// Close the cycle. The origin has already committed the root locally.
-	atAlpha := newReplica("alpha", public)
+	atAlpha := newReplica(public)
 	atAlpha.seen[root().id()] = digest(encoded(root().Record))
 	atAlpha.visible[root().id()] = root()
 	for _, id := range atCedar.changes {
@@ -536,66 +529,47 @@ func TestPublicDiscussion(t *testing.T) {
 	}
 }
 
-func TestPrivateGrantsAndFiles(t *testing.T) {
+func TestPublicGrantsAndFiles(t *testing.T) {
 	a, b, c := network(t)
-	a.grant("bravo", restricted, 1)
-	b.grant("alpha", restricted, 1)
+	a.grant("bravo", public, 1)
 	b.grant("cedar", public, 1)
-	id := root().id()
-	sum := digest([]byte("abc"))
 	e := root()
-	e.Record["sharedGroupID"], e.Record["distribution"], e.Record["audience"] = restricted, "restricted", roster
-	e.article()["attachments"] = []map[string]any{{"name": "abc.txt", "description": "Letters", "size": 3, "sha256": sum}}
+	sum := digest([]byte("abc"))
+	e.article()["attachments"] = []any{map[string]any{"name": "abc.txt", "description": "Letters", "size": 3, "sha256": sum}}
 	a.publish(e.sign("alpha"))
-	first := b.pull(t, a, restricted, "")
-	r := newReplica("bravo", restricted)
-	file := request{Protocol: version, SharedGroupID: restricted, ID: id, SHA256: sum}
-	data := b.exchange(t, a, file, 200)
-	if len(data) != 3 || digest(data) != sum || !r.accept("alpha", first) {
-		t.Fatal("private direct delivery")
+	first := b.pull(t, a, public, "")
+	r := newReplica(public)
+	file := request{Protocol: version, SharedGroupID: public, ID: e.id(), SHA256: sum}
+	if digest(b.exchange(t, a, file, 200)) != sum || !r.accept("alpha", first) {
+		t.Fatal("public file delivery")
 	}
-	b.publish(r.visible[id])
-	if len(a.pull(t, b, restricted, "").Records) != 0 {
-		t.Fatal("Bravo relayed a private import")
+	b.publish(r.visible[e.id()])
+	if digest(c.exchange(t, b, file, 200)) != sum {
+		t.Fatal("public relay")
 	}
-	if newReplica("alpha", restricted).accept("bravo", first) {
-		t.Fatal("accepted private relay")
-	}
-	if newReplica("cedar", restricted).accept("alpha", first) {
-		t.Fatal("accepted wrong audience")
-	}
-	leak := first
-	leak.SharedGroupID = public
-	if newReplica("cedar", public).accept("bravo", leak) {
-		t.Fatal("accepted a private record inside a public page")
-	}
-	// Even a public peer cannot fetch a blob referenced only in a private group.
-	probe := file
-	probe.SharedGroupID = public
-	c.exchange(t, b, probe, 404)
+	c.exchange(t, a, file, 404)
 	wrong := file
 	wrong.ID = replyID
 	b.exchange(t, a, wrong, 404)
-	c.exchange(t, b, file, 404)
-	c.exchange(t, b, request{Protocol: version, SharedGroupID: restricted, Since: first.Cursor}, 404)
+	wrong = file
+	wrong.SharedGroupID = otherFeed
+	c.exchange(t, b, wrong, 404)
+	c.exchange(t, b, request{Protocol: version, SharedGroupID: otherFeed, Since: first.Cursor}, 404)
 	c.exchange(t, b, request{Protocol: version, SharedGroupID: public, Since: first.Cursor}, 409)
-	if len(c.pull(t, b, public, "").Records) != 0 {
-		t.Fatal("private history leaked")
-	}
-	a.grant("bravo", restricted, 0)
-	old := request{Protocol: version, SharedGroupID: restricted, Since: first.Cursor}
+	a.grant("bravo", public, 0)
+	old := request{Protocol: version, SharedGroupID: public, Since: first.Cursor}
 	b.exchange(t, a, old, 404)
 	b.exchange(t, a, file, 404)
-	a.grant("bravo", restricted, 2)
+	a.grant("bravo", public, 2)
 	b.exchange(t, a, old, 409)
 	delete(r.cursors, "alpha")
-	if !r.accept("alpha", b.pull(t, a, restricted, "")) || len(r.changes) != 1 {
+	if !r.accept("alpha", b.pull(t, a, public, "")) || len(r.changes) != 1 {
 		t.Fatal("reset duplicated an article")
 	}
 }
 
 func TestPublicationBoundary(t *testing.T) {
-	for _, key := range []string{"reader", "membershipID"} {
+	for _, key := range []string{"reader", "membershipID", "distribution", "audience"} {
 		for _, nested := range []bool{false, true} {
 			e := root()
 			target := e.Record
@@ -603,20 +577,20 @@ func TestPublicationBoundary(t *testing.T) {
 				target = e.article()
 			}
 			target[key] = "private"
-			if e.sign("alpha").valid("alpha", "bravo", public) {
+			if e.sign("alpha").valid(public) {
 				t.Fatalf("accepted %s in signed publication", key)
 			}
 		}
 	}
 	e := root()
-	e.Record["format"] = "federation-1"
-	if e.sign("alpha").valid("alpha", "bravo", public) {
+	e.Record["format"] = "federation-2"
+	if e.sign("alpha").valid(public) {
 		t.Fatal("accepted an earlier record format")
 	}
 }
 
 func TestVerificationAndModeration(t *testing.T) {
-	r := newReplica("cedar", public)
+	r := newReplica(public)
 	accept := func(from, cursor string, records ...envelope) bool {
 		return r.accept(from, page{version, public, records, cursor, false})
 	}
@@ -639,12 +613,12 @@ func TestVerificationAndModeration(t *testing.T) {
 	if !accept("bravo", "B2", other.sign("alpha")) || r.conflicts != 1 || r.visible[root().id()].article()["body"] != "Bring seeds." {
 		t.Fatal("collision")
 	}
-	r = newReplica("cedar", public)
+	r = newReplica(public)
 	r.suppressed[root().id()] = true
 	if !accept("alpha", "A1", root()) || !accept("bravo", "B1", root(), reply()) || len(r.visible) != 0 || len(r.seen) != 2 {
 		t.Fatal("suppression lost on replay")
 	}
-	r = newReplica("cedar", public)
+	r = newReplica(public)
 	wrong := reply()
 	wrong.Record["parentHash"] = digest([]byte("other"))
 	if !accept("bravo", "B1", root(), wrong.sign("bravo")) || !r.suppressed[replyID] {

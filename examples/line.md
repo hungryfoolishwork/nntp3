@@ -12,8 +12,8 @@ Nathan installs a server, sets up a trusted certificate and creates his first ac
 
 ```text
 < 200 NNTP3 ready
-> HELLO 0.2
-< 200 {"serverID":"s1","versions":{"0.2":{"extensions":[]}}}
+> HELLO 0.3
+< 200 {"serverID":"s1","mode":"private","versions":{"0.3":{"extensions":[]}}}
 ```
 
 No directory of users or groups is public. Nathan verifies the account behind his session.
@@ -27,7 +27,7 @@ Owner
 
 ## 2. Open a private group
 
-Nathan creates `local.garden`. His membership is `m1`. All group operations use `g7` even if another group has the same name.
+Nathan creates `local.garden`. His membership is `m1`. All group operations use `g7` even after a rename.
 
 Owner
 
@@ -274,4 +274,4 @@ Ada
 < 409 {"error":"reset"}
 ```
 
-[Check the exchange offline](../conformance/README.md) · [Return to Draft 0.2](../README.md)
+[Check the exchange offline](../conformance/README.md) · [Return to Draft 0.3](../README.md)

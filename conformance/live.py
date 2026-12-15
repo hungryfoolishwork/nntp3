@@ -1,4 +1,4 @@
-"""Exercise an isolated Draft 0.2 installation using only its HTTPS interface."""
+"""Exercise an isolated Draft 0.3 installation using only its HTTPS interface."""
 
 import argparse
 import hashlib
@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 
 PATH = re.compile(r"(?:/[A-Za-z0-9_-][A-Za-z0-9._-]*)+")
-VERSION = "0.2"
+VERSION = "0.3"
 
 
 def unique_object(pairs):
@@ -35,7 +35,8 @@ def discovery_url(url):
 
 
 def capabilities(doc, *, line=False):
-    assert set(doc) == {"serverID", "versions"}
+    assert set(doc) == {"serverID", "mode", "versions"}
+    assert doc["mode"] in ("private", "public")
     assert re.fullmatch(r"[A-Za-z0-9_-]{1,64}", doc["serverID"])
     assert isinstance(doc["versions"], dict) and VERSION in doc["versions"]
     entry = doc["versions"][VERSION]
@@ -47,6 +48,7 @@ def capabilities(doc, *, line=False):
     extensions = entry["extensions"]
     assert isinstance(extensions, list) and all(isinstance(x, str) for x in extensions)
     assert len(extensions) == len(set(extensions))
+    assert doc["mode"] == "public" or "federation-3" not in extensions
     return entry
 
 
@@ -58,6 +60,7 @@ class Reader:
         doc = self.call("GET", endpoint.path)
         version = capabilities(doc)
         self.server = doc["serverID"]
+        self.mode = doc["mode"]
         self.base = version["basePath"]
         self.extensions = set(version["extensions"])
 
@@ -89,12 +92,14 @@ class Reader:
 
 
 def exercise(owner, guest):
+    assert owner.mode == guest.mode == "private", "run this exercise on a disposable private server"
     assert (guest.server, guest.base) == (owner.server, owner.base)
     assert guest.call("GET", "/groups", status=401) == {"error": "unauthorized"}
     author = owner.call("GET", "/me")["account"]
     first = owner.call("POST", "/groups", {"name": "test.garden"}, 201)
     path = "/groups/" + first["id"]
-    second = owner.call("POST", "/groups", {"name": "test.garden"}, 201)
+    assert owner.call("POST", "/groups", {"name": "test.garden"}, 409) == {"error": "conflict"}
+    second = owner.call("POST", "/groups", {"name": "test.other"}, 201)
     other = "/groups/" + second["id"]
     assert path != other
     grant = owner.call("POST", path + "/memberships", {"role": "writer"}, 201)

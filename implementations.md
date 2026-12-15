@@ -4,12 +4,12 @@ These projects give implementers something to try. Listing a project does not ce
 
 | Project | Role | Version | Extensions |
 | --- | --- | --- | --- |
-| [HEAT](https://github.com/hungryfoolishwork/heat) | Go server and CLI reader, TCP/TLS by default with optional HTTPS | 0.2 development build | `attachments-2`, `sync-wait-1` |
-| [Native](conformance/line.py) and [HTTPS](conformance/live.py) conformance clients | Independent Python clients for a disposable server | Draft 0.2 | Exercise `attachments-2` and `sync-wait-1` when advertised |
+| [HEAT](https://github.com/hungryfoolishwork/heat) | Go server and CLI reader, TCP/TLS by default with optional HTTPS | 0.3 development build | `attachments-2`, `sync-wait-1` |
+| [Native](conformance/line.py) and [HTTPS](conformance/live.py) conformance clients | Independent Python clients for a disposable server | Draft 0.3 | Exercise `attachments-2` and `sync-wait-1` when advertised |
 
-The [federation test](conformance/README.md#try-federation-locally) runs three synthetic peers. It demonstrates the proposed exchange separately from HEAT. Independent implementations of `federation-2` are still needed.
+The [federation test](conformance/README.md#try-federation-locally) runs three synthetic peers. It demonstrates the proposed exchange separately from HEAT. Independent implementations of `federation-3` are still needed.
 
-The [mixed test](conformance/native.py) checks that a publication can be retried across both transports. A second independent 0.2 server remains an open interoperability test.
+The [mixed test](conformance/native.py) checks that a publication can be retried across both transports. A second independent 0.3 server remains an open interoperability test.
 
 The [migration guide](specification/migration.md) describes the wire changes. For a 0.1 board, use the matching conformance clients at `b0f6dd1`.
 

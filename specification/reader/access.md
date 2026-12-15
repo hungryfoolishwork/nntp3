@@ -28,7 +28,7 @@ For a new account, omit AUTH and send `{"invite":"INVITE","name":"Ada"}`. Return
 }
 ```
 
-For an existing account, authenticate normally and send `{"invite":"INVITE"}`. Return `200` with the same `account` and `group` fields only. Keep the current session. In both forms `group` is exactly the entry just activated in the appropriate group list. Its `membershipID` is the pending membership's ID. A join result identifies this one grant even if several groups have the same name. Refresh the full list separately.
+For an existing account, authenticate normally and send `{"invite":"INVITE"}`. Return `200` with the same `account` and `group` fields only. Keep the current session. In both forms `group` is exactly the entry just activated in the appropriate group list. Its `membershipID` is the pending membership's ID. A join result identifies this grant by ID. Group names are unique on this server. Refresh the full list separately.
 
 Names contain 1–128 UTF-8 bytes, at least one non-whitespace character and no ASCII controls or DEL. New accounts lack group creation rights. An invalid supplied session always gets `401`. Never silently create a second account.
 

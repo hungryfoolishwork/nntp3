@@ -1,5 +1,14 @@
 # Data model
 
+## One mode per server
+
+Choose `private` (default) or `public` when creating a logical server. The mode is immutable for its persistent server ID, including across restores. All groups inherit it. Operators can run separate logical servers on the same hardware with independent identities, endpoints, storage, credentials and namespaces.
+
+- **Private** keeps all publications local. A private server must never advertise or use peer federation.
+- **Public** permits anyone receiving a published article or file to redistribute it indefinitely. Public servers may opt into [peer exchange](federation/README.md). A server with no feeds still requires the same publication consent.
+
+Both modes require authentication and enforce the same per-group permissions. An invitation admits a reader to one local group. Names are unique per server and convey no access. Never merge groups based on their names.
+
 ## Who participates
 
 | Term | Meaning |
@@ -9,7 +18,7 @@
 | Client | Software acting for an account. One application may connect to several servers. |
 | Account | A persistent identity on one server. Multiple devices can use the same account. |
 | Session | A revocable bearer token for one account on one server. A device can lose its session while the account retains memberships. |
-| Group | A named, private collection of articles. Dots in a name help organize a sidebar. They confer no permissions. |
+| Group | A named collection of articles. Dots in a name help organize a sidebar. They confer no permissions. |
 | Invitation | A single-use secret for activating one pending membership. Anyone holding it can claim it until it expires or is revoked. |
 | Membership | One account's role in one group. A new grant after removal has a new ID. |
 

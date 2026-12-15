@@ -28,16 +28,16 @@ class DraftExamples(unittest.TestCase):
                 discovery_url(url)
 
         with self.assertRaises(ValueError):
-            decode('{"versions":{"0.2":{},"0.2":{}}}')
+            decode('{"versions":{"0.3":{},"0.3":{}}}')
         chapter = (ROOT / "specification/migration.md").read_text()
         doc = decode(re.search(r"```json\n(.*?)\n```", chapter, re.S)[1])
         doc["versions"]["future"] = {"basePath": "/other", "extensions": ["future-only"]}
-        self.assertEqual(capabilities(doc), {"basePath": "/garden/api/0.2", "extensions": ["sync-wait-1"]})
+        self.assertEqual(capabilities(doc), {"basePath": "/garden/api/0.3", "extensions": ["sync-wait-1"]})
         for path in ("", "//other", "https://other/api", "/a/../b", "/a%2fb", "/api/", "/a?b", "/a#b"):
-            doc["versions"]["0.2"]["basePath"] = path
+            doc["versions"]["0.3"]["basePath"] = path
             with self.subTest(path=path), self.assertRaises(AssertionError):
                 capabilities(doc)
-        del doc["versions"]["0.2"]
+        del doc["versions"]["0.3"]
         with self.assertRaises(AssertionError):
             capabilities(doc)
 
@@ -64,12 +64,12 @@ class DraftExamples(unittest.TestCase):
             body = response.partition("\n\n")[2]
             result = decode(body) if body else None
             if url == "/nntp3/discovery":
-                expected = "HELLO 0.2"
-                del result["versions"]["0.2"]["basePath"]
+                expected = "HELLO 0.3"
+                del result["versions"]["0.3"]["basePath"]
             elif url.endswith("/me"):
                 expected = "AUTH " + headers.split("Bearer ")[1]
             else:
-                expected = operation(method, url.removeprefix("/nntp3/0.2"), decode(data) if data else None)
+                expected = operation(method, url.removeprefix("/nntp3/0.3"), decode(data) if data else None)
             if pairs[0][0] == "AUTH ADA":
                 _, status, identity = pairs.pop(0)
                 self.assertEqual(status, "200")
@@ -91,7 +91,7 @@ class DraftExamples(unittest.TestCase):
         first, again = re.findall(r"```text\n(.*?)\n```", example, re.S)
         opening, recovery = first.splitlines(), again.splitlines()
         self.assertEqual(opening[:5], recovery[:5])
-        self.assertEqual(opening[:2], ["< 200 NNTP3 ready", "> HELLO 0.2"])
+        self.assertEqual(opening[:2], ["< 200 NNTP3 ready", "> HELLO 0.3"])
         hello = decode(opening[2][6:])
         self.assertEqual(capabilities(hello, line=True)["extensions"], ["sync-wait-1"])
         self.assertEqual(recovery[-2:], ["> QUIT", "< 205 Goodbye"])
@@ -105,7 +105,7 @@ class DraftExamples(unittest.TestCase):
         self.assertEqual(UUID(aid).version, 4)
         request, reply = re.search(r"```http\n(.*?)\n```", example, re.S)[1].split("\n\nHTTP/1.1 ")
         self.assertEqual(request.splitlines()[0],
-                         f"PUT /nntp3/0.2/groups/{group}/articles/{aid} HTTP/1.1")
+                         f"PUT /nntp3/0.3/groups/{group}/articles/{aid} HTTP/1.1")
         self.assertEqual(decode(request.split("\n\n")[1]), decode(post))
         self.assertTrue(reply.startswith("200 OK\n"))
         self.assertEqual(decode(reply.split("\n\n")[1]), {"id": aid})
@@ -122,13 +122,25 @@ class DraftExamples(unittest.TestCase):
         self.assertEqual(decode(poll.split(" ", 3)[3]), {"since": after["cursor"], "wait": 1})
         self.assertEqual(decode(quiet[6:]), dict(after, changes=[]))
 
+    def test_server_modes(self):
+        versions = {"0.3": {"extensions": []}}
+        private = {"serverID": "alpha", "mode": "private", "versions": versions}
+        capabilities(private, line=True)
+        for mode in (None, "", "restricted", "PUBLIC"):
+            with self.assertRaises(AssertionError):
+                capabilities(dict(private, mode=mode), line=True)
+        versions["0.3"]["extensions"] = ["federation-3"]
+        with self.assertRaises(AssertionError):
+            capabilities(private, line=True)
+        capabilities(dict(private, mode="public"), line=True)
+
     def test_federation(self):
         fixture = decode((ROOT / "conformance/testdata/federation.json").read_text())
-        draft = (ROOT / "ietf/draft-borror-nntp3-federation-01.md").read_text()
+        draft = (ROOT / "ietf/draft-borror-nntp3-federation-02.md").read_text()
         example = (ROOT / "examples/federation.md").read_text()
         record = fixture["envelope"]["record"]
         self.assertEqual(set(record), {"format", "alg", "keyID", "originServerID", "sharedGroupID",
-                                       "distribution", "audience", "article", "parentHash"})
+                                       "article", "parentHash"})
         self.assertEqual(set(record["article"]), {"id", "threadID", "parentID", "publishedAt",
                                                   "subject", "author", "body"})
         self.assertIn(record, [decode(b) for b in re.findall(r"~~~json\n(.*?)\n~~~", draft, re.S)])
@@ -141,21 +153,22 @@ class DraftExamples(unittest.TestCase):
         self.assertIn(fixture["envelope"]["signature"], draft.replace("\n", ""))
 
         blocks = re.findall(r"```text\n> PULL (.*?)\n< (\d+) (.*?)\n```", example)
-        self.assertIn('> PEER 0.2 cedar', example)
-        self.assertIn('< 200 {"serverID":"bravo","protocol":"federation-2"}', example)
+        self.assertIn('> PEER 0.3 cedar', example)
+        self.assertIn('< 200 {"serverID":"bravo","protocol":"federation-3"}', example)
         self.assertEqual(len(blocks), 3)
         common = {"protocol": record["format"], "sharedGroupID": record["sharedGroupID"]}
         chapter = (ROOT / "specification/federation/README.md").read_text()
-        private = decode(re.search(r"```json\n(.*?)\n```", chapter, re.S)[1])
-        self.assertIn("membershipID", private)
-        self.assertEqual(private["audience"], ["alpha", "bravo"])
-        self.assertEqual(private["distribution"], "restricted")
-        self.assertNotEqual(private["sharedGroupID"], common["sharedGroupID"])
+        post = decode(re.search(r"```json\n(.*?)\n```", chapter, re.S)[1])
+        self.assertIs(post["redistribute"], True)
+        self.assertIn("membershipID", post)
+        self.assertNotIn("audience", post)
+        self.assertNotIn("distribution", post)
+
         for n, (request, status, response) in enumerate(blocks):
             sent = decode(request)
             self.assertEqual(status, "404" if n == 2 else "200")
             if n == 2:
-                self.assertEqual(sent, {**common, "sharedGroupID": private["sharedGroupID"], "since": "B1"})
+                self.assertEqual(sent, {**common, "sharedGroupID": "3e5b6eb5-9259-45a4-a9cf-632df21f5031", "since": "B1"})
                 self.assertEqual(decode(response),
                                  {"error": "not_found"})
             else:
@@ -188,8 +201,8 @@ class DraftExamples(unittest.TestCase):
         count = len(self.blocks)
         call = self.exchange
         server = call("GET", "/nntp3/discovery", None, 200)
-        self.assertEqual(set(server), {"serverID", "versions"})
-        self.assertIn("0.2", server["versions"])
+        self.assertEqual(set(server), {"serverID", "mode", "versions"})
+        self.assertIn("0.3", server["versions"])
         version = capabilities(server)
         self.assertEqual(version["extensions"], [])
         api = version["basePath"]

@@ -6,8 +6,8 @@ Ada enrolled both endpoints of one board. Her terminal and phone have separate s
 
 ```text
 < 200 NNTP3 ready
-> HELLO 0.2
-< 200 {"serverID":"s1","versions":{"0.2":{"extensions":["sync-wait-1"]}}}
+> HELLO 0.3
+< 200 {"serverID":"s1","mode":"private","versions":{"0.3":{"extensions":["sync-wait-1"]}}}
 > AUTH TOKEN
 < 200 {"account":{"id":"u1","name":"Ada"},"canCreateGroups":true}
 > GROUPS
@@ -24,7 +24,7 @@ The server commits the article. The connection drops before Ada receives the `20
 Ada explicitly chooses her separately enrolled HTTPS endpoint. The reader verifies server `s1`, account `u1`, group `g7` and membership `m1`. Here and below, routine HTTP framing is omitted.
 
 ```http
-PUT /nntp3/0.2/groups/g7/articles/257a28cc-d803-4d9a-bf13-8b25a65e4f83 HTTP/1.1
+PUT /nntp3/0.3/groups/g7/articles/257a28cc-d803-4d9a-bf13-8b25a65e4f83 HTTP/1.1
 Host: board.example
 Authorization: Bearer PHONE
 Content-Type: application/json
@@ -46,8 +46,8 @@ The terminal repeats discovery and authentication. It can continue from `C1`. An
 
 ```text
 < 200 NNTP3 ready
-> HELLO 0.2
-< 200 {"serverID":"s1","versions":{"0.2":{"extensions":["sync-wait-1"]}}}
+> HELLO 0.3
+< 200 {"serverID":"s1","mode":"private","versions":{"0.3":{"extensions":["sync-wait-1"]}}}
 > AUTH TOKEN
 < 200 {"account":{"id":"u1","name":"Ada"},"canCreateGroups":true}
 > SYNC g7 {"since":"C1"}

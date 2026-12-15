@@ -17,13 +17,13 @@ GET /nntp3/discovery HTTP/1.1
 
 HTTP/1.1 200 OK
 
-{"serverID":"s1","versions":{"0.2":{"basePath":"/nntp3/0.2","extensions":[]}}}
+{"serverID":"s1","mode":"private","versions":{"0.3":{"basePath":"/nntp3/0.3","extensions":[]}}}
 ```
 
 No directory of users or groups is public. Nathan verifies the account behind his session.
 
 ```http
-GET /nntp3/0.2/me HTTP/1.1
+GET /nntp3/0.3/me HTTP/1.1
 Authorization: Bearer OWNER
 
 HTTP/1.1 200 OK
@@ -33,10 +33,10 @@ HTTP/1.1 200 OK
 
 ## 2. Open a private group
 
-Nathan creates `local.garden`. His membership is `m1`. All group operations use `g7` even if another group has the same name.
+Nathan creates `local.garden`. His membership is `m1`. All group operations use `g7` even after a rename.
 
 ```http
-POST /nntp3/0.2/groups HTTP/1.1
+POST /nntp3/0.3/groups HTTP/1.1
 Authorization: Bearer OWNER
 
 {"name":"local.garden"}
@@ -49,7 +49,7 @@ HTTP/1.1 201 Created
 Nathan gives Ada permission to reply. He keeps `m2` so he can revoke the invitation before or after she joins.
 
 ```http
-POST /nntp3/0.2/groups/g7/memberships HTTP/1.1
+POST /nntp3/0.3/groups/g7/memberships HTTP/1.1
 Authorization: Bearer OWNER
 
 {"role":"writer"}
@@ -64,7 +64,7 @@ HTTP/1.1 201 Created
 Nathan hands Ada the discovery URL and secret privately. Her client repeats discovery, checks the origin and version, then redeems the secret. It stores its new session separately from the invitation.
 
 ```http
-POST /nntp3/0.2/join HTTP/1.1
+POST /nntp3/0.3/join HTTP/1.1
 
 {"invite":"INVITE","name":"Ada"}
 
@@ -81,7 +81,7 @@ HTTP/1.1 201 Created
 The same code cannot issue another session.
 
 ```http
-POST /nntp3/0.2/join HTTP/1.1
+POST /nntp3/0.3/join HTTP/1.1
 
 {"invite":"INVITE","name":"Ada"}
 
@@ -93,7 +93,7 @@ HTTP/1.1 400 Bad Request
 Ada sees exactly one group. Her laptop stores the membership ID with its local index.
 
 ```http
-GET /nntp3/0.2/groups HTTP/1.1
+GET /nntp3/0.3/groups HTTP/1.1
 Authorization: Bearer ADA
 
 HTTP/1.1 200 OK
@@ -106,7 +106,7 @@ HTTP/1.1 200 OK
 Nathan's client generates an ID, saves the draft and publishes it.
 
 ```http
-PUT /nntp3/0.2/groups/g7/articles/c96d920a-9a48-4280-a046-532be1328177 HTTP/1.1
+PUT /nntp3/0.3/groups/g7/articles/c96d920a-9a48-4280-a046-532be1328177 HTTP/1.1
 Authorization: Bearer OWNER
 
 {"membershipID":"m1","subject":"When should we meet?","body":"I can bring the seedlings."}
@@ -119,7 +119,7 @@ HTTP/1.1 201 Created
 Ada's first sync starts with an empty object. Her reader can show the conversation list immediately. It commits the summary and `C1` together.
 
 ```http
-POST /nntp3/0.2/groups/g7/sync HTTP/1.1
+POST /nntp3/0.3/groups/g7/sync HTTP/1.1
 Authorization: Bearer ADA
 
 {}
@@ -148,7 +148,7 @@ HTTP/1.1 200 OK
 Ada previews the body. Her reader leaves it unread so she can revisit it on her phone.
 
 ```http
-GET /nntp3/0.2/groups/g7/articles/c96d920a-9a48-4280-a046-532be1328177 HTTP/1.1
+GET /nntp3/0.3/groups/g7/articles/c96d920a-9a48-4280-a046-532be1328177 HTTP/1.1
 Authorization: Bearer ADA
 
 HTTP/1.1 200 OK
@@ -172,7 +172,7 @@ HTTP/1.1 200 OK
 Ada's laptop sends a reply. The server commits it, but the connection drops before Ada receives the response shown here.
 
 ```http
-PUT /nntp3/0.2/groups/g7/articles/ae86e3fc-1645-4470-b7da-8fec295b0ef1 HTTP/1.1
+PUT /nntp3/0.3/groups/g7/articles/ae86e3fc-1645-4470-b7da-8fec295b0ef1 HTTP/1.1
 Authorization: Bearer ADA
 
 {"membershipID":"m2","parentID":"c96d920a-9a48-4280-a046-532be1328177","body":"Saturday at nine?"}
@@ -185,7 +185,7 @@ HTTP/1.1 201 Created
 After verifying her server, account and membership, she retries the identical request. The server returns the existing ID. There is one reply in the thread.
 
 ```http
-PUT /nntp3/0.2/groups/g7/articles/ae86e3fc-1645-4470-b7da-8fec295b0ef1 HTTP/1.1
+PUT /nntp3/0.3/groups/g7/articles/ae86e3fc-1645-4470-b7da-8fec295b0ef1 HTTP/1.1
 Authorization: Bearer ADA
 
 {"membershipID":"m2","parentID":"c96d920a-9a48-4280-a046-532be1328177","body":"Saturday at nine?"}
@@ -198,7 +198,7 @@ HTTP/1.1 200 OK
 Her laptop catches up and goes to sleep at `C2`. Her own reply starts read.
 
 ```http
-POST /nntp3/0.2/groups/g7/sync HTTP/1.1
+POST /nntp3/0.3/groups/g7/sync HTTP/1.1
 Authorization: Bearer ADA
 
 {"since":"C1"}
@@ -229,7 +229,7 @@ HTTP/1.1 200 OK
 The operator issues a separate session for Ada's phone. It repeats discovery, verifies account `u2` and lists the same membership `m2`. Ada opens the original article using its saved link.
 
 ```http
-GET /nntp3/0.2/me HTTP/1.1
+GET /nntp3/0.3/me HTTP/1.1
 Authorization: Bearer PHONE
 
 HTTP/1.1 200 OK
@@ -238,7 +238,7 @@ HTTP/1.1 200 OK
 ```
 
 ```http
-GET /nntp3/0.2/groups/g7/articles/c96d920a-9a48-4280-a046-532be1328177 HTTP/1.1
+GET /nntp3/0.3/groups/g7/articles/c96d920a-9a48-4280-a046-532be1328177 HTTP/1.1
 Authorization: Bearer PHONE
 
 HTTP/1.1 200 OK
@@ -260,7 +260,7 @@ HTTP/1.1 200 OK
 Her phone marks it read. This updates Ada's private history only.
 
 ```http
-PUT /nntp3/0.2/groups/g7/articles/c96d920a-9a48-4280-a046-532be1328177/read HTTP/1.1
+PUT /nntp3/0.3/groups/g7/articles/c96d920a-9a48-4280-a046-532be1328177/read HTTP/1.1
 Authorization: Bearer PHONE
 
 {"membershipID":"m2","read":true}
@@ -271,7 +271,7 @@ HTTP/1.1 204 No Content
 Nathan reads Ada's suggestion and replies directly to it. The conversation keeps the original root ID.
 
 ```http
-GET /nntp3/0.2/groups/g7/articles/ae86e3fc-1645-4470-b7da-8fec295b0ef1 HTTP/1.1
+GET /nntp3/0.3/groups/g7/articles/ae86e3fc-1645-4470-b7da-8fec295b0ef1 HTTP/1.1
 Authorization: Bearer OWNER
 
 HTTP/1.1 200 OK
@@ -291,7 +291,7 @@ HTTP/1.1 200 OK
 ```
 
 ```http
-PUT /nntp3/0.2/groups/g7/articles/e35bced0-1c76-41dd-b768-049e644ffea8 HTTP/1.1
+PUT /nntp3/0.3/groups/g7/articles/e35bced0-1c76-41dd-b768-049e644ffea8 HTTP/1.1
 Authorization: Bearer OWNER
 
 {"membershipID":"m1","parentID":"ae86e3fc-1645-4470-b7da-8fec295b0ef1","body":"Nine is perfect. Meet at the gate."}
@@ -304,7 +304,7 @@ HTTP/1.1 201 Created
 On reconnect, Ada's laptop discovers the same server and verifies her login and group list. It resumes from `C2` with a one-entry page to show how pagination works. The first change replaces its cached read flag.
 
 ```http
-POST /nntp3/0.2/groups/g7/sync HTTP/1.1
+POST /nntp3/0.3/groups/g7/sync HTTP/1.1
 Authorization: Bearer ADA
 
 {"since":"C2","limit":1}
@@ -333,7 +333,7 @@ HTTP/1.1 200 OK
 The laptop commits `C3` with the flag, then asks for the next page. It has one unread article.
 
 ```http
-POST /nntp3/0.2/groups/g7/sync HTTP/1.1
+POST /nntp3/0.3/groups/g7/sync HTTP/1.1
 Authorization: Bearer ADA
 
 {"since":"C3","limit":1}
@@ -364,7 +364,7 @@ HTTP/1.1 200 OK
 Nathan checks the active membership and removes it.
 
 ```http
-GET /nntp3/0.2/groups/g7/memberships HTTP/1.1
+GET /nntp3/0.3/groups/g7/memberships HTTP/1.1
 Authorization: Bearer OWNER
 
 HTTP/1.1 200 OK
@@ -378,7 +378,7 @@ HTTP/1.1 200 OK
 ```
 
 ```http
-DELETE /nntp3/0.2/groups/g7/memberships/m2 HTTP/1.1
+DELETE /nntp3/0.3/groups/g7/memberships/m2 HTTP/1.1
 Authorization: Bearer OWNER
 
 HTTP/1.1 204 No Content
@@ -387,7 +387,7 @@ HTTP/1.1 204 No Content
 Ada's laptop polls with its last good cursor. Her phone still has a saved link. Neither request reveals whether the group exists.
 
 ```http
-POST /nntp3/0.2/groups/g7/sync HTTP/1.1
+POST /nntp3/0.3/groups/g7/sync HTTP/1.1
 Authorization: Bearer ADA
 
 {"since":"C4"}
@@ -398,7 +398,7 @@ HTTP/1.1 404 Not Found
 ```
 
 ```http
-GET /nntp3/0.2/groups/g7/articles/c96d920a-9a48-4280-a046-532be1328177 HTTP/1.1
+GET /nntp3/0.3/groups/g7/articles/c96d920a-9a48-4280-a046-532be1328177 HTTP/1.1
 Authorization: Bearer PHONE
 
 HTTP/1.1 404 Not Found
@@ -409,7 +409,7 @@ HTTP/1.1 404 Not Found
 The account still works. A complete list confirms that Ada no longer has the group. Both readers discard the former membership's cached view. No server can erase a copy Ada exported earlier.
 
 ```http
-GET /nntp3/0.2/groups HTTP/1.1
+GET /nntp3/0.3/groups HTTP/1.1
 Authorization: Bearer ADA
 
 HTTP/1.1 200 OK
@@ -422,7 +422,7 @@ HTTP/1.1 200 OK
 Nathan invites Ada back. Her phone redeems the new invitation using the same account. The result identifies the new grant immediately.
 
 ```http
-POST /nntp3/0.2/groups/g7/memberships HTTP/1.1
+POST /nntp3/0.3/groups/g7/memberships HTTP/1.1
 Authorization: Bearer OWNER
 
 {"role":"writer"}
@@ -433,7 +433,7 @@ HTTP/1.1 201 Created
 ```
 
 ```http
-POST /nntp3/0.2/join HTTP/1.1
+POST /nntp3/0.3/join HTTP/1.1
 Authorization: Bearer PHONE
 
 {"invite":"SECOND"}
@@ -446,7 +446,7 @@ HTTP/1.1 200 OK
 Now a laptop request sent under `m2` finally reaches the server. Ada is again a writer in `g7`. The saved `membershipID` lets the server reject the delayed publication. The reader keeps the draft private until Ada decides what to do with it.
 
 ```http
-PUT /nntp3/0.2/groups/g7/articles/4ba57ce9-1021-4ee3-831a-a4ea4af86845 HTTP/1.1
+PUT /nntp3/0.3/groups/g7/articles/4ba57ce9-1021-4ee3-831a-a4ea4af86845 HTTP/1.1
 Authorization: Bearer ADA
 
 {"membershipID":"m2","parentID":"e35bced0-1c76-41dd-b768-049e644ffea8","body":"I will bring extra pots."}
@@ -459,7 +459,7 @@ HTTP/1.1 409 Conflict
 A probe with the old cursor now yields a reset. A reader starts a fresh snapshot under `m3`.
 
 ```http
-POST /nntp3/0.2/groups/g7/sync HTTP/1.1
+POST /nntp3/0.3/groups/g7/sync HTTP/1.1
 Authorization: Bearer ADA
 
 {"since":"C4"}
@@ -469,4 +469,4 @@ HTTP/1.1 409 Conflict
 {"error":"reset"}
 ```
 
-[Check the exchange offline](../conformance/README.md) · [Return to Draft 0.2](../README.md)
+[Check the exchange offline](../conformance/README.md) · [Return to Draft 0.3](../README.md)

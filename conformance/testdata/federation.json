@@ -1,6 +1,4 @@
 {
-  "publicKey": "Ueom_V96GIusGh7bsM9BPc-0LM_qENFyPNm24FK0G28",
-  "recordHash": "6ec09301aebf918c80add8ab7cf33f8cc83b2103e032e7a6f3290593dfb63927",
   "envelope": {
     "record": {
       "alg": "Ed25519",
@@ -16,14 +14,14 @@
         "subject": "Seed swap",
         "threadID": "257a28cc-d803-4d9a-bf13-8b25a65e4f83"
       },
-      "audience": [],
-      "distribution": "public",
-      "format": "federation-2",
+      "format": "federation-3",
       "keyID": "k1",
       "originServerID": "alpha",
       "parentHash": null,
       "sharedGroupID": "3e5b6eb5-9259-45a4-a9cf-632df21f5032"
     },
-    "signature": "eTJ2QqWdHoVJRNCs8baS3W3UqlvC-cnCPvN1lvdrl3P5U0GAZUcbescLqSFd7ImCiUvf6Wj9AFq1qEBgkP2uAA"
-  }
+    "signature": "Ys-UG_om_gvfJeUoiLCSU2ry8muAS6x5qzOWqnD26caT72-cMxuVyj2SR8y4K29nXAiAhWGE-cEp8vfTZq5cCg"
+  },
+  "publicKey": "Ueom_V96GIusGh7bsM9BPc-0LM_qENFyPNm24FK0G28",
+  "recordHash": "333e324b1c2a8e1307ccf52763d2da6003deffcff0c523cba21e8a0d70cdd411"
 }

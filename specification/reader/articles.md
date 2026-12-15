@@ -6,6 +6,12 @@ An article belongs to one group. There is no global lookup by article ID. The co
 
 Generate a fresh random [UUIDv4](https://www.rfc-editor.org/rfc/rfc9562.html#section-5.4) in lowercase canonical form. Save it with the draft before making a request. Send `POST g id object` as an owner or writer. Supply the [intended membership](access.md#bind-a-write-to-a-membership) and choose exactly one form.
 
+On a public server, explain that anyone receiving the publication can redistribute it. Require explicit consent **before uploading files or sending an article**. Add `"redistribute":true` to each public submission, including replies and retries. A public server rejects a missing or non-true acknowledgement with `400 invalid_request`. Private servers reject this field. Keep the mode and exact acknowledgement with any draft. A change of destination requires a fresh decision.
+
+Public articles and summaries include `originServerID`, the stable ID of the server where the article was first published. Retain and show it with the author, including on imported articles. Private articles omit it.
+
+The next two examples use a private server.
+
 **Start a thread**
 
 ```json

@@ -1,10 +1,10 @@
 # NNTP 3.0
 
-**Draft 0.2 · Private groups · Independent proposal**
+**Draft 0.3 · Private and public servers · Independent proposal**
 
-Host a discussion on a computer you control. Invite a friend who uses a different newsreader. Each of you can read offline, reply and pick up on another device. Groups stay on that server by default. With [selective federation](specification/federation/README.md), independent operators can host a shared discussion and still decide who can participate locally.
+Host a discussion on a computer you control. Invite a friend who uses a different newsreader. Each of you can read offline, reply and pick up on another device. A private server keeps every group local. A public server permits redistribution of every article and attachment. Group names are unique per server. With [public federation](specification/federation/README.md), independent operators can host a shared discussion and still decide who can participate locally.
 
-[**Follow the native conversation →**](examples/line.md) · [HTTPS version](examples/private-group.md) · [Changes since 0.1](specification/migration.md) · [Implementations](implementations.md) · [Conformance](conformance/README.md) · [Internet-Drafts](ietf/README.md) · [Contribute](CONTRIBUTING.md)
+[**Follow the native conversation →**](examples/line.md) · [HTTPS version](examples/private-group.md) · [Changes since 0.2](specification/migration.md) · [Implementations](implementations.md) · [Conformance](conformance/README.md) · [Internet-Drafts](ietf/README.md) · [Contribute](CONTRIBUTING.md)
 
 This independent proposal uses UTF-8 commands and JSON over TCP with TLS. A server can run entirely on its own. The optional HTTPS mapping lets web apps participate. NNTP 3.0 has no official standards status or wire compatibility requirement with earlier NNTP.
 
@@ -16,11 +16,11 @@ Get the server host, port and trust settings from its operator. Open a TLS conne
 
 | Operation | Request | What to keep |
 | --- | --- | --- |
-| Discover the server | `HELLO 0.2` | `serverID` and supported extensions |
+| Discover the server | `HELLO 0.3` | `serverID`, immutable `mode` and supported extensions |
 | Identify the reader | `AUTH token` or `JOIN object` followed by `AUTH token` for a new account | Account ID and a private session |
 | List memberships | `GROUPS` | Group `id`, `membershipID`, name and role |
 | Read a group | `SYNC g object`, then `ARTICLE g id` | Summaries, selected bodies and a cursor |
-| Reply | `POST g id object` | The article ID, intended membership and exact submission until confirmed |
+| Reply | `POST g id object` | The article ID, intended membership and exact submission including public consent |
 
 Retrieval returns the immutable `article` alongside personal `reader` state. Fetching a body leaves the read flag unchanged. Use `READ g m id true` to mark the article read. No other member sees the change.
 
@@ -33,7 +33,7 @@ Retrieval returns the immutable `article` alongside personal `reader` state. Fet
 | Reader protocol | [Accounts and memberships](specification/reader/access.md) · [Articles and threads](specification/reader/articles.md) · [Synchronization](specification/reader/synchronization.md) |
 | Administration | [Create groups, invite and remove members](specification/administration.md) |
 | Extensions | [Attachments](specification/extensions/attachments.md) · [Long polling](specification/extensions/long-polling.md) |
-| Federation | [Distribution policies and peer exchange](specification/federation/README.md) |
+| Federation | [Public servers and peer exchange](specification/federation/README.md) |
 | Transports | [Core TCP/TLS protocol](specification/transports/line.md) · [Optional HTTPS and gateway](specification/transports/https.md) |
 | Security | [Trust, credentials and migration](specification/security.md) |
 
@@ -52,13 +52,13 @@ The first milestone is a private, invitation-only group. A server can implement 
 1. Implement the private reader and administration operations over TCP with TLS.
 2. Test independent servers and readers against one another, including retries, offline recovery and readmission.
 3. Try `attachments-2` and `sync-wait-1`. Device enrollment is the next design question. Operators currently issue additional sessions.
-4. Test the optional `federation-2` companion with independent operators. Shared groups begin with empty history and require explicit consent.
+4. Test the optional `federation-3` companion with independent operators. Use only public servers. Each public post requires explicit consent.
 5. Try the optional [HTTPS mapping](specification/transports/https.md) and [retry a publication across both transports](examples/native.md).
 
 These are priorities for testing. A native server implementing only the core is complete. Search and subscriptions remain open questions.
 
 ## Working on the draft
 
-Start with the [contribution guide](CONTRIBUTING.md) to report an ambiguity or [propose a change](proposals/README.md). The current wire version is `0.2`. The [earlier 0.1 drafts](ietf/README.md#earlier-revisions) remain available. Record the Git commit alongside implementation results so readers can reproduce a test as the draft evolves.
+Start with the [contribution guide](CONTRIBUTING.md) to report an ambiguity or [propose a change](proposals/README.md). The current wire version is `0.3`. The [earlier 0.1 drafts](ietf/README.md#earlier-revisions) remain available. Record the Git commit alongside implementation results so readers can reproduce a test as the draft evolves.
 
 The [MIT License](LICENSE) covers the specification, examples, conformance tools and all other files in this repository.

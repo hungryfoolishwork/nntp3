@@ -1,4 +1,4 @@
-# Checking Draft 0.2
+# Checking Draft 0.3
 
 ## Check the example offline
 
@@ -22,7 +22,7 @@ The test exercises the same cases as the HTTPS check, including revocation, read
 
 ### Check both interfaces
 
-The offline checker also checks the [line protocol retry transcript](../examples/native.md). For a live test, enable both listeners on a **disposable** board and explicitly authorize both endpoints to receive the same temporary owner token. The [independent client](native.py) needs Python 3.9 or later with TLS 1.3. The addresses below are examples. The test client uses `nntp://HOST:PORT` for the line protocol endpoint and requires an explicit port. It creates a private group and article and leaves them on the server.
+The offline checker also checks the [line protocol retry transcript](../examples/native.md). For a live test, enable both listeners on a **disposable** board and explicitly authorize both endpoints to receive the same temporary owner token. The [independent client](native.py) needs Python 3.9 or later with TLS 1.3. The addresses below are examples. The test client uses `nntp://HOST:PORT` for the line protocol endpoint and requires an explicit port. The default exercise requires a private server. To test a fresh public server, add `--public` to authorize public redistribution of the test article and file. Both tests check rejection of incorrect consent, verify article origins and leave test data on the server.
 
 ```sh
 python3 conformance/native.py https://127.0.0.1:8443/nntp3/discovery nntp://127.0.0.1:7443 --ca cert.pem < owner-token
@@ -46,13 +46,13 @@ Run from the repository root with Go 1.25 or later. The [test](federation_test.g
 go test -v conformance/federation_test.go
 ```
 
-Three peers use independent certificates, mutual TLS 1.3 and X25519MLKEM768. The `federation-2` signing fixture was produced with OpenSSL and is checked in Go. To reproduce the test-only Ed25519 seed, take SHA-256 of the ASCII string `NNTP3 test key: alpha` without a newline. Never use these keys outside a test.
+Three peers use independent certificates, mutual TLS 1.3 and X25519MLKEM768. The `federation-3` signing fixture is checked in Go. To reproduce the test-only Ed25519 seed, take SHA-256 of the ASCII string `NNTP3 test key: alpha` without a newline. Never use these keys outside a test.
 
 | Case | Exercise | Expected result |
 | --- | --- | --- |
 | F1 | Deliver Alpha's signed post both directly and through Bravo, then return a reply through Cedar. | One creation per article, independent peer cursors and no loop. |
 | F2 | Request one record per page and poll at the end. | The next page carries the reply. The quiet cursor remains stable. |
-| F3 | Ask Bravo to relay Alpha's restricted record. Try a public grant against the restricted group. | No onward record or file. The unauthorized peer receives `404`, even with a cursor. |
+| F3 | Request a different public feed or send a superseded distribution field. | Reject an unauthorized fetch with 404. Reject records outside the signed schema. |
 | F4 | Fetch a file by the correct digest and the wrong article, revoke the peer, then grant access again. | Denied requests yield `404`. The old cursor yields `409` only after readmission. Replay preserves one creation. |
 | F5 | Alter a signed body, use an untrusted origin, or present a signed collision. | Bad pages do not advance state. A collision is isolated and the accepted article stays intact. |
 | F6 | Send a reply first, change the parent digest, or suppress the root and replay it. | Only a matching visible parent releases the reply. Suppression survives replay. |
@@ -61,15 +61,15 @@ The signed record tests also reject earlier formats and any `reader` or `members
 
 These checks use synthetic in-memory peers, fixed inputs and a limited JSON subset. Independent production servers still need the following tests.
 
-- **F7.** Use a core-only reader and an extension-aware reader on the same account. Only the latter can discover or post to the shared group. Misrouted invitations remain unconsumed. Recheck consent after reconnecting. A read flag must stay local.
+- **F7.** Compare public and private discovery and verify that a private server has no peer channel. Use one group list on either server. A public posting requires explicit redistribution consent.
 - **F8.** Interrupt storage during a page, revoke a grant during a file transfer and inject a corrupt file. Verify atomic recovery, file integrity, and the absence of reader changes for incomplete posts.
-- **F9.** Rotate keys, revoke a signer and try a downgrade. Test malformed JSON, size limits and cross-language canonicalization. Run the [companion experiment](../ietf/draft-borror-nntp3-federation-01.md) between independent implementations.
+- **F9.** Rotate keys, revoke a signer and try a downgrade. Test malformed JSON, size limits and cross-language canonicalization. Run the [companion experiment](../ietf/draft-borror-nntp3-federation-02.md) between independent implementations.
 
 ## Exercise a live server
 
 This section applies when the server offers HTTPS.
 
-[live.py](live.py) is a small independent Python 3 client. Point it only at the discovery URL of a **disposable** Draft 0.2 installation. It creates groups, a guest account, memberships and articles that remain on the server. Pass the operator's token on stdin. The certificate must be trusted for the supplied origin.
+[live.py](live.py) is a small independent Python 3 client. Point it only at the discovery URL of a **disposable** Draft 0.3 installation. It creates groups, a guest account, memberships and articles that remain on the server. Pass the operator's token on stdin. The certificate must be trusted for the supplied origin.
 
 ```sh
 python3 conformance/live.py https://127.0.0.1:8443/nntp3/discovery --ca cert.pem < owner-token
@@ -109,13 +109,13 @@ Record the server and client versions, case ID, observed result and any rule the
 | ID | Exercise | Expected result |
 | --- | --- | --- |
 | G1 | Discover anonymously, then call `GROUPS` without a session. | Discovery contains only the public fields. Listing returns `401` with a Bearer challenge. |
-| G2 | Create two groups with the same name. Admit the guest to only one. | Distinct IDs. The guest sees one group. Looking up the other behaves like looking up a nonexistent ID. |
+| G2 | Race two authorized requests for one group name. Try an unauthorized account and another server. | One 201 and one 409 on the first server. Unauthorized requests get 403 regardless of occupancy. A separate server can use the same name. |
 | G3 | Redeem one invitation concurrently from two new clients. Repeat with expired and withdrawn invitations. | One account and membership activated. All other attempts get `400 invalid_invite`. |
 | G4 | Join another group as an existing account with a reader grant. Try to post, invite and list members. | Same account ID, two memberships. Reading and personal flags work. All three privileged operations return `403`. |
 | G5 | Revoke one session, then disable the account. Reuse open connections. | The revoked session immediately gets `401`. Disabling the account ends access on every device. Other accounts are unaffected. |
-| G6 | Change the discovered server ID or advertise only an unknown version. | The client stops before sending any token, invitation, queued write or cached cursor. |
-| G7 · HTTPS | Advertise different base paths and extensions for two versions. Try a full URL, a double slash and a dot segment as the base path. | Only 0.2 capabilities apply. Invalid paths stop the client before credentials. |
-| G8 | Redeem invitations into two groups with identical names using both account forms. | Each result includes its own `group` with the promised `membershipID` and role. Only a new account receives a token. |
+| G6 | Change the discovered server ID or mode, omit the mode or advertise only an unknown version. | The client stops before sending any token, invitation, queued write or cached cursor. |
+| G7 · HTTPS | Advertise different base paths and extensions for two versions. Try a full URL, a double slash and a dot segment as the base path. | Only 0.3 capabilities apply. Invalid paths stop the client before credentials. |
+| G8 | Redeem invitations into two distinct groups using both account forms. | Each result includes its own `group` with the promised `membershipID` and role. Only a new account receives a token. |
 
 ### Articles and synchronization
 

@@ -110,6 +110,8 @@ class LineReader:
         doc = command(self.stream, "HELLO " + VERSION)
         self.extensions = set(capabilities(doc, line=True)["extensions"])
         assert self.server in (None, doc["serverID"])
+        assert getattr(self, "mode", doc["mode"]) == doc["mode"]
+        self.mode = doc["mode"]
         self.server = doc["serverID"]
         self.bound = None
 

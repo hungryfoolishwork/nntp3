@@ -1,5 +1,7 @@
 # Attachments
 
+Every attachment inherits the [server mode](../model.md#one-mode-per-server). On public servers obtain consent to redistribute the post and files before the first upload. Only files referenced by an accepted article become eligible for peer transfer. Temporary uploads stay private.
+
 **Optional extension · `attachments-2`**
 
 A member can share a photograph, document or other file with an article. Reading the discussion downloads only text and file descriptions. A reader chooses when to fetch the original bytes. Private files stay on the group's server and inherit its access rules. In a [shared group](../federation/README.md) the group's distribution rules apply to attached files as well as text.

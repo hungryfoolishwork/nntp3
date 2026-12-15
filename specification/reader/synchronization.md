@@ -49,4 +49,4 @@ A small server can keep a list of publications plus a private log of flag change
 | `401` | Session is unusable | Stop authenticated work until enrolled again. Verify the account and memberships before resuming. |
 | Timeout, malformed response or temporary server failure | No evidence of removal | Keep the last complete local page and retry from its saved cursor. |
 
-Check access before inspecting a cursor. A revoked member receives `404` even for a previously valid cursor. A still-authorized member can recover from server compaction or lost history via `409 reset`. If retention removes an article, invalidate positions that could leave it in a reader's index. Draft 0.2 defines no article editing or deletion endpoint.
+Check access before inspecting a cursor. A revoked member receives `404` even for a previously valid cursor. A still-authorized member can recover from server compaction or lost history via `409 reset`. If retention removes an article, invalidate positions that could leave it in a reader's index. Draft 0.3 defines no article editing or deletion endpoint.

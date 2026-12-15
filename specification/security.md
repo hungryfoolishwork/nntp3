@@ -1,6 +1,8 @@
 # Security and post-quantum migration
 
-**What private means here.** The operator controls the server and admits readers. The server can read the articles. A member can save or forward a copy. Revoking a membership stops subsequent access through the server. It cannot recall past downloads. Draft 0.2 provides no end-to-end encryption, independent proof of authorship or guarantee about encryption at rest.
+**What private means here.** The operator controls the server and admits readers. The server can read the articles. A member can save or forward a copy. Revoking a membership stops subsequent access through the server. It cannot recall past downloads. Draft 0.3 provides no end-to-end encryption, independent proof of authorship or guarantee about encryption at rest.
+
+**What public means here.** Require membership for local access, but assume that published content can be redistributed indefinitely. Check [server mode](model.md#one-mode-per-server) before sending secrets. Obtain explicit consent before any upload or publication. Keep drafts, uncommitted uploads, membership lists and read state out of peer feeds.
 
 ## Baseline requirements
 
@@ -12,7 +14,7 @@
 
 ## Optional policy for hybrid key agreement
 
-A private operator may require **hybrid key agreement** today. This is a transport policy, independent of the JSON version. It aims to protect recorded connections against a future adversary able to break classical key exchange. This is a priority for long-lived discussions because stored network captures can outlast today's keys. See [NIST's transition guidance](https://www.nist.gov/news-events/news/2026/10/nist-report-provides-guidelines-transition-post-quantum-cryptography).
+An operator in either mode may require **hybrid key agreement** today. This is a transport policy, independent of the JSON version. It aims to protect recorded connections against a future adversary able to break classical key exchange. This is a priority for long-lived discussions because stored network captures can outlast today's keys. See [NIST's transition guidance](https://www.nist.gov/news-events/news/2026/10/nist-report-provides-guidelines-transition-post-quantum-cryptography).
 
 For this draft, the common group for implementations offering this policy is `X25519MLKEM768` in TLS 1.3. It combines X25519 with [ML-KEM](https://csrc.nist.gov/pubs/fips/203/final). Use the implementation in a maintained TLS library as specified by [RFC 10024](https://www.rfc-editor.org/rfc/rfc10024.html). Keep custom key exchange, negotiation headers and cryptographic payloads out of NNTP.
 
@@ -27,7 +29,7 @@ Report the negotiated key agreement and authentication separately. A hybrid exch
 
 ## Migration plan
 
-These are design milestones. Only the baseline and the conditional rules above apply to Draft 0.2.
+These are design milestones. Only the baseline and the conditional rules above apply to Draft 0.3.
 
 | Stage | Work | Evidence before claiming support |
 | --- | --- | --- |

@@ -13,11 +13,12 @@ from line import command as send, endpoint, line
 from live import Reader, VERSION, capabilities, decode, discovery_url
 
 
-def exercise(web, stream, token):
+def exercise(web, stream, token, public=False):
     command = partial(send, stream)
     assert line(stream) == "200 NNTP3 ready"
     hello = command("HELLO " + VERSION)
     extensions = capabilities(hello, line=True)["extensions"]
+    assert hello["mode"] == web.mode == ("public" if public else "private")
     assert hello["serverID"] == web.server
     web.token = token
     me = web.call("GET", "/me")
@@ -37,6 +38,13 @@ def exercise(web, stream, token):
     article = str(uuid.uuid4())
     target = path + "/articles/" + article
     post = {"membershipID": m, "subject": "Native test", "body": "Seed swap 🌱\nSecond line."}
+    invalid = {"error": "invalid_request"}
+    if public:
+        assert command(f"POST {g} {article} " + json.dumps(post), 400) == invalid
+        assert web.call("PUT", target, dict(post, redistribute=False), 400) == invalid
+        post["redistribute"] = True
+    else:
+        assert web.call("PUT", target, dict(post, redistribute=True), 400) == invalid
     if "attachments-2" in set(extensions) & web.extensions:
         data = b"\0\r\nQUIT\r\n\xff"
         digest = hashlib.sha256(data).hexdigest()
@@ -51,7 +59,13 @@ def exercise(web, stream, token):
         query = json.dumps({"since": start["cursor"], "wait": 15})
         assert command(f"SYNC {g} {query}") == changes
     assert [x["article"]["id"] for x in changes["changes"]] == [article]
-    assert command(f"ARTICLE {g} {article}") == web.call("GET", target)
+    view = command(f"ARTICLE {g} {article}")
+    assert view == web.call("GET", target)
+    for item in [view["article"], changes["changes"][0]["article"]]:
+        if public:
+            assert item["originServerID"] == web.server
+        else:
+            assert "originServerID" not in item
     if "attachments" in post:
         assert command(f"DOWNLOAD {g} {article} {digest}") == data
         assert web.call("GET", target + "/attachments/" + digest) == data
@@ -73,6 +87,8 @@ def main():
     parser.add_argument("https", type=discovery_url)
     parser.add_argument("native", type=endpoint)
     parser.add_argument("--ca")
+    parser.add_argument("--public", action="store_true",
+                        help="require a public server and permit redistribution of the test post and file")
     args = parser.parse_args()
     web, peer = args.https, args.native
     if not __debug__:
@@ -87,7 +103,7 @@ def main():
             with conn.makefile("rwb") as stream:
                 reader = Reader(web, context)
                 try:
-                    exercise(reader, stream, token)
+                    exercise(reader, stream, token, args.public)
                 finally:
                     reader.connection.close()
 
