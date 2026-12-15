@@ -1,0 +1,20 @@
+{
+  "envelope": {
+    "record": {
+      "alg": "Ed25519",
+      "authorID": "p7",
+      "format": "profiles-1",
+      "keyID": "k1",
+      "originServerID": "alpha",
+      "profile": {
+        "name": "Ada",
+        "plan": "Collecting seeds."
+      },
+      "revision": 1,
+      "sharedGroupID": "3e5b6eb5-9259-45a4-a9cf-632df21f5032"
+    },
+    "signature": "c5Z9QlCBJE_g7Tp_W92SSRJh4qxDcJnuKpd6-lSTaA32YXktxIYCLAlsnUvbFnTIMwyMgTaUe1iw5eP-DJh8Bw"
+  },
+  "publicKey": "Ueom_V96GIusGh7bsM9BPc-0LM_qENFyPNm24FK0G28",
+  "recordHash": "43405b99453a3bff9662653917d94a77ffc41c8930ab889eddde00714458bd36"
+}

@@ -134,9 +134,31 @@ class DraftExamples(unittest.TestCase):
             capabilities(private, line=True)
         capabilities(dict(private, mode="public"), line=True)
 
+    def test_profiles(self):
+        chapter = (ROOT / "specification/extensions/profiles.md").read_text()
+        exchanges = re.findall(r"^> (.*?)\n< 200 (.*)$", chapter, re.M)
+        self.assertEqual([cmd for cmd, _ in exchanges], [
+            operation("GET", "/me/profile", None),
+            operation("PUT", "/me/profile", {"plan": "Collecting seeds."}),
+            operation("GET", "/groups/g7/profiles/u2", None),
+            operation("PUT", "/me/profile", {}),
+            operation("PUT", "/me/profile", {"plan": "Collecting seeds.", "redistribute": True}),
+        ])
+        empty, update, lookup, clear, public = [decode(body) for _, body in exchanges]
+        self.assertEqual(update, dict(empty, revision=1, plan="Collecting seeds."))
+        self.assertEqual(lookup, update)
+        self.assertEqual(clear, dict(empty, revision=2))
+        self.assertEqual(public, dict(update, originServerID="alpha", redistribute=True))
+        fixture = decode((ROOT / "conformance/testdata/profile.json").read_text())
+        record = fixture["envelope"]["record"]
+        draft = (ROOT / "ietf/draft-borror-nntp3-federation-03.md").read_text()
+        self.assertIn(record, [decode(b) for b in re.findall(r"~~~json\n(.*?)\n~~~", draft, re.S)])
+        raw = json.dumps(record, sort_keys=True, separators=(",", ":")).encode()
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), fixture["recordHash"])
+
     def test_federation(self):
         fixture = decode((ROOT / "conformance/testdata/federation.json").read_text())
-        draft = (ROOT / "ietf/draft-borror-nntp3-federation-02.md").read_text()
+        draft = (ROOT / "ietf/draft-borror-nntp3-federation-03.md").read_text()
         example = (ROOT / "examples/federation.md").read_text()
         record = fixture["envelope"]["record"]
         self.assertEqual(set(record), {"format", "alg", "keyID", "originServerID", "sharedGroupID",

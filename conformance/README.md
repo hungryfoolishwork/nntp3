@@ -38,6 +38,16 @@ python3 conformance/native.py https://127.0.0.1:8443/nntp3/discovery nntp://127.
 
 The Python check covers the main exchange. Also try a dropped upload, an expired session while connected, a core-only server, certificate failure and downgrade refusal. Test a changed server ID before transmitting any secret. Compare the results with the [line protocol rules](../specification/transports/line.md).
 
+### Check personal profiles
+
+On a disposable board advertising [profiles-1](../specification/extensions/profiles.md), the live clients write and clear test profiles. Use disposable accounts. The mixed test changes the owner profile and exercises opt-in on public servers. The single-transport tests check shared access and revocation.
+
+| Case | Exercise | Expected result |
+| --- | --- | --- |
+| P1 | Look up yourself and an author in a common group, then remove access. | The scoped lookup now gives 404 even if another membership exists. |
+| P2 | Repeat the same update, change consent, then clear. | Revisions advance on changes only. Cursors and read flags stay unchanged. Private servers reject consent. |
+| P3 | Relay a signed update and a signed removal. Replay a stale record, modify the alias or send conflicting content. | The higher verified update wins and the withdrawal persists. Invalid records cannot resurrect a profile. |
+
 ## Try federation locally
 
 Run from the repository root with Go 1.25 or later. The [test](federation_test.go) uses only the Go standard library and temporary loopback TCP listeners with mutually authenticated TLS. It checks peer identity, isolation from reader commands, PULL and counted FETCH replies. It creates no accounts and contacts no remote service.
@@ -46,7 +56,7 @@ Run from the repository root with Go 1.25 or later. The [test](federation_test.g
 go test -v conformance/federation_test.go
 ```
 
-Three peers use independent certificates, mutual TLS 1.3 and X25519MLKEM768. The `federation-3` signing fixture is checked in Go. To reproduce the test-only Ed25519 seed, take SHA-256 of the ASCII string `NNTP3 test key: alpha` without a newline. Never use these keys outside a test.
+Three peers use independent certificates, mutual TLS 1.3 and X25519MLKEM768. Go checks the `federation-3` and [profile](testdata/profile.json) signing fixtures and exercises profile updates across three peers. To reproduce the test-only Ed25519 seed, take SHA-256 of the ASCII string `NNTP3 test key: alpha` without a newline. Never use these keys outside a test.
 
 | Case | Exercise | Expected result |
 | --- | --- | --- |
@@ -63,7 +73,7 @@ These checks use synthetic in-memory peers, fixed inputs and a limited JSON subs
 
 - **F7.** Compare public and private discovery and verify that a private server has no peer channel. Use one group list on either server. A public posting requires explicit redistribution consent.
 - **F8.** Interrupt storage during a page, revoke a grant during a file transfer and inject a corrupt file. Verify atomic recovery, file integrity, and the absence of reader changes for incomplete posts.
-- **F9.** Rotate keys, revoke a signer and try a downgrade. Test malformed JSON, size limits and cross-language canonicalization. Run the [companion experiment](../ietf/draft-borror-nntp3-federation-02.md) between independent implementations.
+- **F9.** Rotate keys, revoke a signer and try a downgrade. Test malformed JSON, size limits and cross-language canonicalization. Run the [companion experiment](../ietf/draft-borror-nntp3-federation-03.md) between independent implementations.
 
 ## Exercise a live server
 

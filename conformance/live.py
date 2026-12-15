@@ -112,6 +112,19 @@ def exercise(owner, guest):
     ]
     assert joined["group"] == dict(first, role="writer", membershipID=grant["id"])
     hidden = {"error": "not_found"}
+    profiles = "profiles-1" in guest.extensions & owner.extensions
+    if profiles:
+        participant = "/profiles/" + joined["account"]["id"]
+        original = guest.call("GET", "/me/profile")
+        assert original["revision"] == 0 and original["redistribute"] is False
+        update = {"plan": "Collecting seeds 🌻"}
+        profile = guest.call("PUT", "/me/profile", update)
+        assert profile == dict(original, revision=1, **update)
+        assert owner.call("GET", path + participant) == profile
+        assert owner.call("GET", other + participant, status=404) == hidden
+        assert guest.call("PUT", "/me/profile", update) == profile
+        guest.call("PUT", "/me/profile", dict(update, redistribute=True), 400)
+        guest.call("PUT", "/me/profile", {"id": author["id"]}, 400)
     assert guest.call("POST", other + "/sync", {}, 404) == hidden
     assert guest.call("GET", path + "/memberships", status=403) == {"error": "forbidden"}
 
@@ -187,6 +200,9 @@ def exercise(owner, guest):
     assert joined_again["group"] == dict(second, membershipID=invite["id"], role="reader")
     guest.call("PUT", other + "/articles/" + root, dict(post, membershipID=invite["id"]), 403)
     owner.call("DELETE", path + "/memberships/" + grant["id"], status=204)
+    if profiles:
+        assert owner.call("GET", path + participant, status=404) == hidden
+        assert guest.call("PUT", "/me/profile", {}) == dict(original, revision=2)
     assert guest.call("GET", articles + root, status=404) == hidden
     assert guest.call("PUT", articles + reply, body, 404) == hidden
     assert guest.call("POST", sync, {"since": snapshot["cursor"]}, 404) == hidden
@@ -215,7 +231,7 @@ def exercise(owner, guest):
     guest.call("DELETE", "/session", status=204)
     guest.call("GET", "/me", status=401)
     print("Private groups, threads, retry, paged sync, read privacy and revocation passed")
-    for name in sorted(guest.extensions & {"sync-wait-1", "attachments-2"}):
+    for name in sorted(guest.extensions & {"sync-wait-1", "attachments-2", "profiles-1"}):
         print(name, "passed")
 
 

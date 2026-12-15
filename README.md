@@ -32,7 +32,7 @@ Retrieval returns the immutable `article` alongside personal `reader` state. Fet
 | --- | --- |
 | Reader protocol | [Accounts and memberships](specification/reader/access.md) · [Articles and threads](specification/reader/articles.md) · [Synchronization](specification/reader/synchronization.md) |
 | Administration | [Create groups, invite and remove members](specification/administration.md) |
-| Extensions | [Attachments](specification/extensions/attachments.md) · [Long polling](specification/extensions/long-polling.md) |
+| Extensions | [Personal profiles](specification/extensions/profiles.md) · [Attachments](specification/extensions/attachments.md) · [Long polling](specification/extensions/long-polling.md) |
 | Federation | [Public servers and peer exchange](specification/federation/README.md) |
 | Transports | [Core TCP/TLS protocol](specification/transports/line.md) · [Optional HTTPS and gateway](specification/transports/https.md) |
 | Security | [Trust, credentials and migration](specification/security.md) |

@@ -206,8 +206,9 @@ type peer struct {
 	listener net.Listener
 	mu       sync.Mutex
 	// Each peer has at most one grant per shared group, with a generation.
-	grants  map[[2]string]int
-	history []envelope
+	grants   map[[2]string]int
+	history  []envelope
+	profiles map[authorKey]envelope
 }
 
 func (p *peer) grant(name, sharedGroupID string, generation int) {
@@ -308,12 +309,12 @@ func (p *peer) session(c *tls.Conn, pins map[string]string) {
 				failure(c, 404, "not_found")
 				return
 			}
-			fmt.Fprintf(c, "200 {\"serverID\":%q,\"protocol\":%q}\r\n", p.name, version)
+			fmt.Fprintf(c, "200 {\"serverID\":%q,\"protocol\":%q,\"extensions\":[\"profiles-1\"]}\r\n", p.name, version)
 			ready = true
 			continue
 		}
 		verb, obj, ok := strings.Cut(text, " ")
-		if !ok || (verb != "PULL" && verb != "FETCH") {
+		if !ok || (verb != "PULL" && verb != "FETCH" && verb != "PROFILE") {
 			failure(c, 400, "invalid_request")
 			return
 		}
@@ -357,6 +358,12 @@ func (p *peer) serve(name string, w io.Writer, verb string, q request) {
 			continue
 		}
 		feed = append(feed, e)
+		if verb == "PROFILE" && e.id() == q.ID {
+			if signed, ok := p.profiles[articleAuthor(e)]; ok {
+				fmt.Fprintf(w, "200 %s\r\n", encoded(signed))
+				return
+			}
+		}
 		if verb == "FETCH" && e.id() == q.ID {
 			files, _ := e.article()["attachments"].([]any)
 			for _, raw := range files {
@@ -437,13 +444,21 @@ func (p *peer) exchange(t *testing.T, supplier *peer, q request, status int) []b
 	c, r := p.connect(t, supplier)
 	defer c.Close()
 	fmt.Fprintf(c, "PEER 0.3 %s\r\n", p.name)
-	var got struct{ ServerID, Protocol string }
+	var got struct {
+		ServerID, Protocol string
+		Extensions         []string
+	}
 	hello, ok := strings.CutPrefix(must(r.ReadString('\n')), "200 ")
 	if !ok || json.Unmarshal([]byte(hello), &got) != nil || got.ServerID != supplier.name || got.Protocol != version {
 		t.Fatalf("unexpected PEER reply %q", hello)
 	}
 	verb := "PULL"
-	if q.ID != "" {
+	if q.ID != "" && q.SHA256 == "" {
+		if !slices.Contains(got.Extensions, "profiles-1") {
+			t.Fatal("supplier did not offer profile exchange")
+		}
+		verb = "PROFILE"
+	} else if q.ID != "" {
 		verb = "FETCH"
 	}
 	fmt.Fprintf(c, "%s %s\r\n", verb, encoded(q))
@@ -624,4 +639,137 @@ func TestVerificationAndModeration(t *testing.T) {
 	if !accept("bravo", "B1", root(), wrong.sign("bravo")) || !r.suppressed[replyID] {
 		t.Fatal("wrong parent digest")
 	}
+}
+
+// Author aliases are independent in every group and at every origin.
+type authorKey struct{ group, origin, alias string }
+
+func articleAuthor(e envelope) authorKey {
+	return authorKey{e.Record["sharedGroupID"].(string), e.Record["originServerID"].(string), e.article()["author"].(map[string]any)["id"].(string)}
+}
+func profileBytes(e envelope) []byte {
+	return append([]byte("NNTP3 profiles-1\n"), encoded(e.Record)...)
+}
+func snapshot(key authorKey, revision float64, profile any) envelope {
+	e := envelope{Record: map[string]any{
+		"format": "profiles-1", "alg": "Ed25519", "keyID": "k1", "originServerID": key.origin,
+		"sharedGroupID": key.group, "authorID": key.alias, "revision": revision, "profile": profile,
+	}}
+	e.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(signingKey(key.origin), profileBytes(e)))
+	return e
+}
+
+// This fixture exercises text profiles and tombstones over real peer TLS.
+// The caller has already accepted the referenced article into its local view.
+func (p *peer) acceptProfile(article, e envelope) bool {
+	key := articleAuthor(article)
+	r := e.Record
+	revision, ok := r["revision"].(float64)
+	_, hasBody := r["profile"]
+	if !ok || revision < 1 || revision >= 1<<53 || revision != float64(uint64(revision)) ||
+		!hasBody || len(r) != 8 || r["format"] != "profiles-1" || r["alg"] != "Ed25519" || r["keyID"] != "k1" ||
+		r["sharedGroupID"] != key.group || r["originServerID"] != key.origin || r["authorID"] != key.alias ||
+		!slices.Contains(trustedOrigins, key.origin) {
+		return false
+	}
+	sig, err := base64.RawURLEncoding.Strict().DecodeString(e.Signature)
+	if err != nil || !ed25519.Verify(signingKey(key.origin).Public().(ed25519.PublicKey), profileBytes(e), sig) {
+		return false
+	}
+	if body := r["profile"]; body != nil {
+		obj, ok := body.(map[string]any)
+		name, _ := obj["name"].(string)
+		plan, _ := obj["plan"].(string)
+		if !ok || len(obj) != 2 || name == "" || len(name) > 128 || plan == "" || len(plan) > 8192 {
+			return false
+		}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.profiles == nil {
+		p.profiles = make(map[authorKey]envelope)
+	}
+	if prev, ok := p.profiles[key]; ok {
+		last := prev.Record["revision"].(float64)
+		if revision <= last {
+			return revision < last || bytes.Equal(encoded(prev.Record), encoded(r))
+		}
+	}
+	p.profiles[key] = e
+	return true
+}
+
+func TestProfileRelay(t *testing.T) {
+	alpha, bravo, cedar := network(t)
+	alpha.grant("bravo", public, 1)
+	bravo.grant("cedar", public, 1)
+	article := root()
+	alpha.publish(article)
+	first := bravo.pull(t, alpha, public, "")
+	if len(first.Records) != 1 || !first.Records[0].valid(public) {
+		t.Fatal("missing author article")
+	}
+	bravo.publish(first.Records[0])
+	second := cedar.pull(t, bravo, public, "")
+	if len(second.Records) != 1 || !second.Records[0].valid(public) {
+		t.Fatal("missing relayed article")
+	}
+	key := articleAuthor(article)
+	q := request{Protocol: version, SharedGroupID: public, ID: article.id()}
+	bravo.exchange(t, alpha, q, 404)
+	read := func(receiver, supplier *peer) envelope {
+		var got envelope
+		if err := json.Unmarshal(receiver.exchange(t, supplier, q, 200), &got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	bio := func(text string) any { return map[string]any{"name": "Ada", "plan": text} }
+	initial := snapshot(key, 1, bio("Collecting seeds."))
+	var vector struct {
+		PublicKey string
+		Envelope  envelope
+	}
+	if err := json.Unmarshal(must(os.ReadFile("testdata/profile.json")), &vector); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(encoded(vector.Envelope), encoded(initial)) ||
+		!ed25519.Verify(must(base64.RawURLEncoding.DecodeString(vector.PublicKey)), profileBytes(initial), must(base64.RawURLEncoding.DecodeString(initial.Signature))) {
+		t.Fatal("profile signing vector")
+	}
+	for _, next := range []envelope{initial, snapshot(key, 2, bio("Planting.")), snapshot(key, 3, nil)} {
+		if !alpha.acceptProfile(article, next) || !bravo.acceptProfile(first.Records[0], read(bravo, alpha)) {
+			t.Fatal("origin update")
+		}
+		relayed := read(cedar, bravo)
+		if !bytes.Equal(encoded(relayed), encoded(next)) || !cedar.acceptProfile(second.Records[0], relayed) || !cedar.acceptProfile(second.Records[0], relayed) {
+			t.Fatal("relay changed signature or duplicate rejected")
+		}
+		if !bytes.Equal(encoded(cedar.profiles[key]), encoded(next)) {
+			t.Fatal("stale profile")
+		}
+	}
+	if !cedar.acceptProfile(article, initial) || cedar.profiles[key].Record["profile"] != nil {
+		t.Fatal("replay resurrected a cleared profile")
+	}
+	altered := snapshot(key, 4, bio("Edited"))
+	altered.Record["profile"] = bio("Tampered")
+	for _, bad := range []envelope{
+		altered, snapshot(key, 3, bio("Conflict")), snapshot(authorKey{otherFeed, key.origin, key.alias}, 4, bio("Wrong group")),
+		snapshot(authorKey{public, "bravo", key.alias}, 4, bio("Wrong origin")), snapshot(authorKey{public, key.origin, "other"}, 4, bio("Wrong alias")),
+		snapshot(key, 4, map[string]any{"name": "Ada", "plan": "x", "accountID": "secret"}),
+	} {
+		if cedar.acceptProfile(article, bad) {
+			t.Fatal("accepted invalid profile")
+		}
+	}
+	if page := bravo.pull(t, alpha, public, first.Cursor); page.Cursor != first.Cursor || len(page.Records) != 0 {
+		t.Fatal("profile advanced article feed")
+	}
+	cedar.exchange(t, alpha, q, 404)
+	missing := q
+	missing.ID = replyID
+	bravo.exchange(t, alpha, missing, 404)
+	bravo.grant("cedar", public, 0)
+	cedar.exchange(t, bravo, q, 404)
 }

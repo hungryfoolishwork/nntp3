@@ -2,7 +2,7 @@
 
 NNTP 3.0 wire version `0.3` reserves peer exchange for **public servers**. Public means every published article and attachment may be redistributed, even before the operator establishes the first feed. Private servers never offer a peer listener, send articles to peers or accept imports. For confidential discussions, run a separate private server with its own identity, storage and namespace.
 
-The [public federation draft](../../ietf/draft-borror-nntp3-federation-02.md) defines `federation-3`. See a [three-server relay](../../examples/federation.md) and [run it locally](../../conformance/README.md#try-federation-locally).
+The [public federation draft](../../ietf/draft-borror-nntp3-federation-03.md) defines `federation-3`. See a [three-server relay](../../examples/federation.md) and [run it locally](../../conformance/README.md#try-federation-locally).
 
 ## Connect two public servers
 
@@ -44,3 +44,18 @@ A revoked peer gets `404 not_found`, even with a formerly valid cursor or a file
 A withdrawn grant stops new transfers on that link. Recipients can retain and redistribute existing copies. Changing a private server to public is prohibited.
 
 The [migration plan](../security.md#migration-plan) applies hop by hop. Peers can require hybrid key agreement. The current Ed25519 article signatures and conventional certificate authentication are classical. A future signing profile needs a new signed format and explicit verification rules.
+
+## Profiles
+
+Personal profiles are an optional second exchange on a public feed. The supplier advertises `extensions` containing `profiles-1` in its PEER success object. A receiver uses a known, accepted article as the reference. It does not need a remote account name, directory or new endpoint.
+
+```text
+> PROFILE {"protocol":"federation-3","sharedGroupID":"3e5b6eb5-9259-45a4-a9cf-632df21f5032","id":"257a28cc-d803-4d9a-bf13-8b25a65e4f83"}
+```
+
+1. Check the feed grant and the exact article as for FETCH. Resolve `(sharedGroupID, originServerID, authorID)` from its signed author alias. Return `404 not_found` when unavailable. Never interpret a missing reply as proof of removal.
+2. Return `200` and the latest [signed profile](../../conformance/testdata/profile.json) or signed withdrawal for the tuple. Use the article signature rules with the separate `NNTP3 profiles-1` prefix, one LF and canonical record bytes. Never expose account-wide counters. Consent is independent of article publication.
+3. Check the tuple, origin key, signature and schema. Accept a higher revision, ignore older or identical records and isolate conflicting same-revision records. A signed `profile:null` removes the displayed profile. Keep its revision and digest to prevent replay. Forward accepted records unchanged.
+4. Refresh profiles in bounded background batches even when the article feed is quiet. Never contact peers in response to a reader click. Only expose a profile with local access to a visible article. Keep PULL, article IDs and read state unchanged.
+
+On withdrawal, clearing or loss of access, the origin signs a higher null revision for each affected exported alias. This cannot erase copies already retained. The [federation draft](../../ietf/draft-borror-nntp3-federation-03.md) defines the full exchange.

@@ -61,6 +61,8 @@ def operation(method, path, data):
     parts = path.strip("/").split("/")
     if path == "/me":
         return "ME"
+    if path == "/me/profile":
+        return "FINGER" if method == "GET" else "PLAN " + obj
     if path == "/session":
         return "LOGOUT"
     if path == "/join":
@@ -69,6 +71,8 @@ def operation(method, path, data):
         return "GROUPS" if method == "GET" else "CREATE " + obj
     assert parts[0] == "groups"
     group, kind = parts[1:3]
+    if kind == "profiles":
+        return f"FINGER {group} {parts[3]}"
     if kind == "memberships":
         if method == "GET":
             return "MEMBERS " + group

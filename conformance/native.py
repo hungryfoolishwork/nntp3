@@ -23,6 +23,18 @@ def exercise(web, stream, token, public=False):
     web.token = token
     me = web.call("GET", "/me")
     assert command("AUTH " + token) == me == command("ME")
+    if "profiles-1" in set(extensions) & web.extensions:
+        before = command("FINGER")
+        assert before == web.call("GET", "/me/profile")
+        fields = {"plan": "Testing profile updates"}
+        if public:
+            fields["redistribute"] = True
+        saved = command("PLAN " + json.dumps(fields))
+        assert saved == web.call("GET", "/me/profile")
+        assert saved["redistribute"] is public and saved["plan"] == fields["plan"]
+        removed = web.call("PUT", "/me/profile", {})
+        assert command("FINGER") == removed and removed["revision"] > saved["revision"]
+        assert "plan" not in removed and "avatar" not in removed
     group = command('CREATE {"name":"test.native"}', 201)
     g, m = group["id"], group["membershipID"]
     assert group in web.call("GET", "/groups")["groups"]

@@ -1,6 +1,6 @@
 # Optional HTTPS mapping and gateway
 
-An operator may expose the [core commands](line.md) through HTTPS directly or via a trusted gateway. See the [HTTPS draft](../../ietf/draft-borror-nntp3-https-01.md) and [complete conversation](../../examples/private-group.md).
+An operator may expose the [core commands](line.md) through HTTPS directly or via a trusted gateway. See the [HTTPS draft](../../ietf/draft-borror-nntp3-https-02.md) and [complete conversation](../../examples/private-group.md).
 
 All requests to this interface use HTTPS with [TLS 1.3 or later](../security.md). A private installation can use a private trust anchor. Verify the server name and certificate even on a local network. Complete the handshake before sending any request. Never follow redirects, send credentials to another origin or fall back to cleartext or legacy NNTP.
 
@@ -62,6 +62,8 @@ A transport failure or 5xx can leave a write's outcome unknown. Retain the origi
 
 ## Command mapping
 
+FINGER and PLAN require [profiles-1](../extensions/profiles.md). Use the local author ID for `{u}`. Preserve authorization, no-store and replacement semantics at a gateway. Never forward reader lookups to peers.
+
 HTTPS paths below are relative to the [discovered base path](#discovery) except discovery. `g`, `m` and `id` are a group ID, membership ID and article UUID. Replace `object` with the same one-line JSON object used by the HTTPS operation. Substitute the SHA-256 digest for `{sha256}`. Use the same input limits, roles and error objects.
 
 | Command | HTTPS equivalent | Success |
@@ -69,6 +71,9 @@ HTTPS paths below are relative to the [discovered base path](#discovery) except 
 | `HELLO 0.3` | GET the discovery URL | 200 discovery |
 | `AUTH token` | Authenticate and `GET /me` | 200 identity |
 | `ME` | `GET /me` | 200 identity |
+| `FINGER` | `GET /me/profile` | 200 own profile |
+| `FINGER g u` | `GET /groups/{g}/profiles/{u}` | 200 participant profile |
+| `PLAN object` | `PUT /me/profile` | 200 updated profile |
 | `JOIN object` | `POST /join` | 201 new account or 200 existing account |
 | `GROUPS` | `GET /groups` | 200 memberships |
 | `CREATE object` | `POST /groups` | 201 group |

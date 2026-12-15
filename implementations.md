@@ -4,8 +4,8 @@ These projects give implementers something to try. Listing a project does not ce
 
 | Project | Role | Version | Extensions |
 | --- | --- | --- | --- |
-| [HEAT](https://github.com/hungryfoolishwork/heat) | Go server and CLI reader, TCP/TLS by default with optional HTTPS | 0.3 development build | `attachments-2`, `sync-wait-1` |
-| [Native](conformance/line.py) and [HTTPS](conformance/live.py) conformance clients | Independent Python clients for a disposable server | Draft 0.3 | Exercise `attachments-2` and `sync-wait-1` when advertised |
+| [HEAT](https://github.com/hungryfoolishwork/heat) | Go server and CLI reader, TCP/TLS by default with optional HTTPS | 0.3 development build | `attachments-2`, `sync-wait-1`, `profiles-1` |
+| [Native](conformance/line.py) and [HTTPS](conformance/live.py) conformance clients | Independent Python clients for a disposable server | Draft 0.3 | Exercise `attachments-2`, `sync-wait-1` and `profiles-1` when advertised |
 
 The [federation test](conformance/README.md#try-federation-locally) runs three synthetic peers. It demonstrates the proposed exchange separately from HEAT. Independent implementations of `federation-3` are still needed.
 
