@@ -67,6 +67,14 @@ def operation(method, path, data):
         return "LOGOUT"
     if path == "/join":
         return "JOIN " + obj
+    if path == "/invitations":
+        if method == "GET":
+            return "INVITES"
+        assert data == {}
+        return "INVITE"
+    if parts[0] == "invitations":
+        assert method == "DELETE"
+        return "UNINVITE " + parts[1]
     if path == "/groups":
         return "GROUPS" if method == "GET" else "CREATE " + obj
     assert parts[0] == "groups"
@@ -76,17 +84,15 @@ def operation(method, path, data):
     if kind == "pins":
         verb = "PIN" if method == "PUT" else "UNPIN"
         return f"{verb} {group} {parts[3]}"
+    if kind == "owners":
+        assert data in ({}, None)
+        verb = "OWNER" if method == "PUT" else "DISOWN"
+        return f"{verb} {group} {parts[3]}"
     if kind == "profiles":
         return f"FINGER {group} {parts[3]}"
-    if kind == "memberships":
-        if method == "GET":
-            return "MEMBERS " + group
-        if method == "POST":
-            return f"INVITE {group} {obj}"
-        if method == "DELETE":
-            return f"REMOVE {group} {parts[3]}"
-        assert parts[4] == "uploads" and isinstance(data, bytes)
-        return f"UPLOAD {group} {parts[3]} {parts[5]} {len(data)}"
+    if kind == "uploads":
+        assert isinstance(data, bytes)
+        return f"UPLOAD {group} {parts[3]} {len(data)}"
     if kind == "sync":
         return f"SYNC {group} {obj}"
     assert kind == "articles"
@@ -94,13 +100,15 @@ def operation(method, path, data):
     if len(parts) == 4:
         return f"ARTICLE {group} {article}" if method == "GET" else f"POST {group} {article} {obj}"
     if parts[4] == "read":
-        return f"READ {group} {data['membershipID']} {article} {json.dumps(data['read'])}"
+        assert set(data) == {"read"}
+        return f"READ {group} {article} {json.dumps(data['read'])}"
     assert parts[4] == "attachments"
     return f"DOWNLOAD {group} {article} {parts[5]}"
 
 
 class LineReader:
     base = ""
+    bodies = False
     token = None
     server = None
 
@@ -131,6 +139,7 @@ class LineReader:
             result = command(self.stream, "AUTH " + self.token, 401 if status == 401 else 200)
             if status == 401:
                 assert self.stream.read(1) == b""
+                self.connect()
                 return result
             self.bound = self.token
             assert command(self.stream, "ME") == result
@@ -153,14 +162,15 @@ def main():
         parser.error("Enable Python assertions")
     token = sys.stdin.readline().strip()
     if not token or any(ch.isspace() for ch in token):
-        parser.error("Pipe a disposable owner token on stdin")
+        parser.error("Pipe a disposable token that can create groups and invite on stdin")
     context = ssl.create_default_context(cafile=args.ca)
     context.minimum_version = ssl.TLSVersion.TLSv1_3
     with ExitStack() as stack:
         owner = LineReader(args.server, context, stack)
         guest = LineReader(args.server, context, stack)
+        late = LineReader(args.server, context, stack)
         owner.token = token
-        exercise(owner, guest)
+        exercise(owner, guest, late)
 
 
 if __name__ == "__main__":

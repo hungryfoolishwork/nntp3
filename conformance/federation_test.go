@@ -300,7 +300,7 @@ func (p *peer) session(c *tls.Conn, pins map[string]string) {
 			return
 		}
 		if !ready {
-			id, ok := strings.CutPrefix(text, "PEER 0.3 ")
+			id, ok := strings.CutPrefix(text, "PEER 0.4 ")
 			if !ok || id == "" || strings.Contains(id, " ") {
 				failure(c, 400, "invalid_request")
 				return
@@ -422,10 +422,10 @@ func (p *peer) connect(t *testing.T, supplier *peer) (*tls.Conn, *bufio.Reader) 
 func TestPeerIsolation(t *testing.T) {
 	a, b, _ := network(t)
 	for _, probe := range []struct{ cmd, expected string }{
-		{"HELLO 0.3", "400 {\"error\":\"invalid_request\"}"},
+		{"HELLO 0.4", "400 {\"error\":\"invalid_request\"}"},
 		{"AUTH reader", "400 {\"error\":\"invalid_request\"}"},
 		{"PULL {}", "400 {\"error\":\"invalid_request\"}"},
-		{"PEER 0.3 cedar", "404 {\"error\":\"not_found\"}"},
+		{"PEER 0.4 cedar", "404 {\"error\":\"not_found\"}"},
 	} {
 		c, r := b.connect(t, a)
 		fmt.Fprintf(c, "%s\r\n", probe.cmd)
@@ -443,7 +443,7 @@ func (p *peer) exchange(t *testing.T, supplier *peer, q request, status int) []b
 	t.Helper()
 	c, r := p.connect(t, supplier)
 	defer c.Close()
-	fmt.Fprintf(c, "PEER 0.3 %s\r\n", p.name)
+	fmt.Fprintf(c, "PEER 0.4 %s\r\n", p.name)
 	var got struct {
 		ServerID, Protocol string
 		Extensions         []string

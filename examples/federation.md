@@ -1,6 +1,6 @@
 # A seed swap on three servers
 
-Alpha, Bravo and Cedar are independent public servers. Each school has its own namespace and reader accounts. They bind the same feed ID to one group each. Alpha also runs a separate private server for staff. That installation has no feed.
+Alpha, Bravo and Cedar are independent public servers. Each school has its own namespace and reader accounts. Anyone who can reach one of these servers can read there without an account, but posting needs a local account. They bind the same feed ID to one group each. Alpha also runs a separate private server for staff. That installation has no feed.
 
 ```text
 Seed catalog      Alpha ───► Bravo ───► Cedar
@@ -15,7 +15,7 @@ Ada publishes “Seed swap” on Alpha. Bravo has already pulled a copy. Cedar a
 
 ```text
 < 200 NNTP3 ready
-> PEER 0.3 cedar
+> PEER 0.4 cedar
 < 200 {"serverID":"bravo","protocol":"federation-3"}
 ```
 

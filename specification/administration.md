@@ -1,50 +1,55 @@
-# Group administration
+# Administration
 
-The operator provisions the first account, permission to create groups and an initial session locally. The operator must be able to issue a fresh session for an existing account and invalidate any session or disable any account. The local interface is implementation-defined. No public signup, email service or global account is required.
+An account belongs to the server, not to a group. The operator decides who can create groups and who can invite. Every account can already read and post in every group, so no group keeps its own list of people.
+
+## Operator duties
+
+The operator provisions the first account with `canCreateGroups`, `canInvite` and an initial session locally. The operator must be able to issue a fresh session for an existing account, invalidate any session, disable and re-enable any account, and grant or withdraw either permission. When [charter-2](extensions/charters.md) is offered, the operator must also be able to add or remove a group owner. The local interface is implementation-defined. No public signup, email service or global account is required.
+
+A new account has neither permission. Check the caller's current permission on every request. [ME](reader/access.md#sessions) reports both.
 
 ## Groups
 
-`CREATE object` takes `{"name":"local.garden"}`. Require `canCreateGroups`, otherwise return `403`. A name is 1–128 ASCII bytes matching `^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*$`. Names must be unique across that logical server, including groups the creator cannot list. Authorize creation before checking the name. Atomically reject a duplicate with `409 conflict` and no group metadata. A conflict reveals name occupancy to authorized creators, so delegate creation carefully. Other servers have independent namespaces. Identify groups by stable IDs even after a rename.
+`CREATE object` takes `{"name":"local.garden"}`. Require `canCreateGroups`, otherwise return `403`. A name is 1–128 ASCII bytes matching `^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*$`. Names must be unique across that logical server. Authorize creation before checking the name. Atomically reject a duplicate with `409 conflict` and no group metadata. Other servers have independent namespaces. Identify groups by stable IDs even after a rename.
 
-Create a group with the server’s immutable mode and the creator's owner membership together. Return `201` and the new group as seen by this account.
+Create the group with the server’s immutable mode. Return `201` and the new group view.
 
 ```json
-{"id":"g7","name":"local.garden","membershipID":"m1","role":"owner"}
+{"id":"g7","name":"local.garden"}
 ```
 
-See [reader access](reader/access.md#list-memberships) for the group list, roles and permissions.
+The group joins every account's [group list](reader/access.md#list-groups) at once, and every account can read and post in it. On a public server anonymous readers see it too. No notice is sent. This draft has no group deletion.
 
 ## Invite
 
-`INVITE g object` takes `{"role":"writer"}` or `{"role":"reader"}`. Only the owner may issue an invitation. Return `201` with a new pending membership ID, role, single-use secret and a future expiration time.
+`INVITE` takes no argument. Require `canInvite`, otherwise return `403 forbidden`. Return `201` with a new invitation ID, a single-use secret and a future expiration time.
 
 ```json
-{"id":"m2","role":"writer","invite":"INVITE","expires":"2026-12-14T18:00:00Z"}
+{"id":"i1","invite":"INVITE","expires":"2026-12-14T18:00:00Z"}
 ```
 
-Return the secret only in this response. The owner shares the trusted endpoint and secret through a trusted channel so the recipient can [join](reader/access.md#join). Possession is enough to join. The name supplied later is a label chosen by the recipient. A server must limit invitation lifetimes and attempts to redeem them.
+Return the secret only in this response. An invitation admits one new account to the server. It names no group and conveys no permission. The inviter shares the trusted endpoint and secret through a trusted channel so the recipient can [join](reader/access.md#join). Possession is enough to join. The name supplied later is a label chosen by the recipient. Every invitation must expire. A server must limit invitation lifetimes and attempts to redeem them.
 
-## Inspect and revoke
+## List and withdraw invitations
 
-Only an owner can call `MEMBERS g`. Return `200` with a `memberships` array. Include the owner, active members and unexpired pending invitations. Here is the response while Ada's invitation is pending.
+`INVITES` requires `canInvite`. Return `200` with every pending invitation from any inviter, in any order. An invitation is pending until it is redeemed, expires or is withdrawn. Never return the secret here.
 
 ```json
-{
-  "memberships": [
-    {"id":"m1","role":"owner","account":{"id":"u1","name":"Nathan"},"expires":null},
-    {"id":"m2","role":"writer","account":null,"expires":"2026-12-14T18:00:00Z"}
-  ]
-}
+{"invitations":[{"id":"i2","invitedBy":{"id":"u1","name":"Nathan"},"expires":"2026-12-14T18:00:00Z"}]}
 ```
 
-On redemption the same membership ID acquires an account and `expires` becomes null. Session expiration does not end membership.
+`UNINVITE i` requires `canInvite`. Any account that can invite may withdraw any pending invitation. Check the permission before looking up the ID. Return `204` on success and `404 not_found` for an unknown, redeemed, expired or withdrawn ID. A pending invitation also stops working when its issuer is disabled or loses `canInvite`. Restoring the issuer does not restore it.
 
-`REMOVE g m` removes a pending invitation or active membership in that group. Only the owner can remove it. Return `204` on success, `409 conflict` for the owner membership and `404` for a missing, expired or unrelated ID. This draft has one owner and no ownership transfer.
+## Disable an account
 
-**The removal takes effect across all sessions before success is acknowledged.** Order competing writes and revocations atomically. A write cannot commit against a removed grant. Recheck authorization when preparing each response, including paginated sync and duplicate PUTs. Responses already sent and copies already downloaded cannot be withdrawn.
+There is no per-group removal. The operator disables an account, which ends all of its access at once. Invalidate its sessions. Every request that presents one of them then gets `401 unauthorized` on every transport, including a waiting SYNC.
 
-After removal, omit the group from lists and return `404 not_found` for all its operations, even with a previously valid article ID or cursor. Keep the account, other memberships and published articles intact. A new invitation creates a new membership with fresh reading state. See [synchronization](reader/synchronization.md) for cache handling.
+On a private server disabling ends all access for that person. On a public server it ends the account's sessions and posting and its use of personal read state. The person can still [read without an account](reader/access.md#read-without-an-account), like anyone else. The same is true of an expired or revoked session. An operator who needs to stop someone reading a public server can only restrict who reaches the listener with network controls. That is outside the protocol.
 
-## Customize a group
+**Disabling takes effect across all sessions before it is acknowledged.** Order competing writes and the change atomically. A write cannot commit for a disabled account. Recheck the account when preparing each response, including paginated sync and retried publications. Responses already sent and copies already downloaded cannot be withdrawn.
 
-When [charter-1](extensions/charters.md) is advertised, any member can read the group's title, description, charter, icon and up to five ordered pins with `CHARTER g`. Only the owner can change them. The dotted name, roles and server mode stay the same.
+The account keeps its ID, articles, read flags and cursors. Other accounts still see its articles. Re-enabling does not revive old tokens. The operator issues a new session, and a saved cursor continues under it. `LOGOUT` or an operator revoking one session ends that device only. Session expiration does not disable the account. See [synchronization](reader/synchronization.md#recovery) for cache handling.
+
+## Group owners
+
+When [charter-2](extensions/charters.md) is advertised, any account can read the group's title, description, charter, icon, owners and up to five ordered pins with `CHARTER g`. On a public server anyone can read them [without an account](reader/access.md#read-without-an-account). Only an owner of that group can change them or name another owner. The account that creates a group is its first owner. Ownership of one group conveys nothing elsewhere. The dotted name and server mode stay the same.

@@ -12,9 +12,9 @@ Run the offline check from this repository's root with Python 3.
 python3 conformance/check.py -v
 ```
 
-Keep published and submitted revisions intact. Use `id` for an object's own identifier and uppercase `ID` in compound names such as `membershipID`.
+Keep published and submitted revisions intact. Use `id` for an object's own identifier and uppercase `ID` in compound names such as `parentID`.
 
-For [federation](specification/federation/README.md) changes, update the [companion draft](ietf/draft-borror-nntp3-federation-04.md) and [signed example](examples/federation.md) together. Run the [three-server test](conformance/README.md#try-federation-locally).
+For [federation](specification/federation/README.md) changes, update the [companion draft](ietf/draft-borror-nntp3-federation-05.md) and [signed example](examples/federation.md) together. Run the [three-server test](conformance/README.md#try-federation-locally).
 
 For changes to core wire behavior, also try the [live client](conformance/README.md#exercise-a-live-server) on a disposable server. Record the cases you ran and what remains untested. No particular server implementation is required.
 

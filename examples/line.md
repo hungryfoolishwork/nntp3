@@ -1,10 +1,10 @@
-# A private conversation
+# A conversation on a private server
 
-Nathan runs a server at `board.example`. Ada brings her own reader. They organize a garden workday. Follow the IDs across requests to see what each device needs to remember.
+Nathan runs a private server at `board.example`. Ada brings her own reader. They organize a garden workday. Every account on the server can read and post in every group. Follow the IDs across requests to see what each device needs to remember.
 
-[Discovery](#1-find-the-server) · [Invitation](#2-open-a-private-group) · [Joining](#3-join-from-a-different-reader) · [Reading](#4-publish-and-read) · [Replies](#5-retry-a-reply) · [Reconnection](#6-pick-up-on-another-device) · [Revocation](#7-remove-access) · [Readmission](#8-rejoin-with-a-new-membership)
+[Discovery](#1-find-the-server) · [Invitation](#2-open-a-group) · [Joining](#3-join-from-a-different-reader) · [Reading](#4-publish-and-read) · [Replies](#5-retry-a-reply) · [Reconnection](#6-pick-up-on-another-device) · [Withdrawal](#7-withdraw-an-invitation) · [Disabling](#8-disable-an-account) · [Return](#9-return-with-a-new-session)
 
-Each device opens its own TLS connection to `board.example` on the operator-provided port. `>` and `<` label the client and server. Send CRLF after each line. OWNER, ADA and PHONE identify independent sessions. All three devices repeat the opening exchange below on each connection. Repeated handshakes, identity checks and membership listings are abbreviated. All secrets are illustrative. Compare the [HTTPS exchange](private-group.md).
+Each device opens its own TLS connection to `board.example` on the operator-provided port. `>` and `<` label the client and server. Send CRLF after each line. OWNER, ADA, PHONE and ADA2 identify independent sessions. All three devices repeat the opening exchange below on each connection. Repeated handshakes, identity checks and group listings are abbreviated. All secrets are illustrative. Compare the [HTTPS exchange](private-group.md).
 
 ## 1. Find the server
 
@@ -12,51 +12,51 @@ Nathan installs a server, sets up a trusted certificate and creates his first ac
 
 ```text
 < 200 NNTP3 ready
-> HELLO 0.3
-< 200 {"serverID":"s1","mode":"private","versions":{"0.3":{"extensions":[]}}}
+> HELLO 0.4
+< 200 {"serverID":"s1","mode":"private","versions":{"0.4":{"extensions":[]}}}
 ```
 
-No directory of users or groups is public. Nathan verifies the account behind his session.
+No directory of users or groups is public. Nathan verifies the account behind his session. The first account can create groups and invite people.
 
 Owner
 
 ```text
 > AUTH OWNER
-< 200 {"account":{"id":"u1","name":"Nathan"},"canCreateGroups":true}
+< 200 {"account":{"id":"u1","name":"Nathan"},"canCreateGroups":true,"canInvite":true}
 ```
 
-## 2. Open a private group
+## 2. Open a group
 
-Nathan creates `local.garden`. His membership is `m1`. All group operations use `g7` even after a rename.
+Nathan creates `local.garden`. All group operations use `g7` even after a rename.
 
 Owner
 
 ```text
 > CREATE {"name":"local.garden"}
-< 201 {"id":"g7","name":"local.garden","membershipID":"m1","role":"owner"}
+< 201 {"id":"g7","name":"local.garden"}
 ```
 
-Nathan gives Ada permission to reply. He keeps `m2` so he can revoke the invitation before or after she joins.
+Nathan invites Ada to the server. An invitation names no group. He keeps `i1` so he can withdraw the invitation before she joins.
 
 Owner
 
 ```text
-> INVITE g7 {"role":"writer"}
-< 201 {"id":"m2","role":"writer","invite":"INVITE","expires":"2026-12-14T18:00:00Z"}
+> INVITE
+< 201 {"id":"i1","invite":"INVITE","expires":"2026-12-14T18:00:00Z"}
 ```
 
 ## 3. Join from a different reader
 
-Nathan hands Ada the endpoint and secret privately. Her client repeats discovery, checks the endpoint and version, then redeems the secret. It stores its new session separately from the invitation.
+Nathan hands Ada the endpoint and secret privately. Her client repeats discovery, checks the endpoint and version, then redeems the secret without a session. This one step creates her account and first session. The client stores its new session separately from the invitation.
 
 Anonymous
 
 ```text
 > JOIN {"invite":"INVITE","name":"Ada"}
-< 201 {"account":{"id":"u2","name":"Ada"},"token":"ADA","expires":"2027-01-12T18:00:00Z","group":{"id":"g7","name":"local.garden","membershipID":"m2","role":"writer"}}
+< 201 {"account":{"id":"u2","name":"Ada"},"token":"ADA","expires":"2027-01-12T18:00:00Z"}
 ```
 
-The same code cannot issue another session.
+The same secret cannot create another account.
 
 Anonymous
 
@@ -65,15 +65,15 @@ Anonymous
 < 400 {"error":"invalid_invite"}
 ```
 
-Ada sees exactly one group. Her laptop stores the membership ID with its local index.
+Ada's list is complete. Every account sees every group on the server.
 
 Ada
 
 ```text
 > AUTH ADA
-< 200 {"account":{"id":"u2","name":"Ada"},"canCreateGroups":false}
+< 200 {"account":{"id":"u2","name":"Ada"},"canCreateGroups":false,"canInvite":false}
 > GROUPS
-< 200 {"groups":[{"id":"g7","name":"local.garden","membershipID":"m2","role":"writer"}]}
+< 200 {"groups":[{"id":"g7","name":"local.garden"}]}
 ```
 
 ## 4. Publish and read
@@ -83,7 +83,7 @@ Nathan's client generates an ID, saves the draft and publishes it.
 Owner
 
 ```text
-> POST g7 c96d920a-9a48-4280-a046-532be1328177 {"membershipID":"m1","subject":"When should we meet?","body":"I can bring the seedlings."}
+> POST g7 c96d920a-9a48-4280-a046-532be1328177 {"subject":"When should we meet?","body":"I can bring the seedlings."}
 < 201 {"id":"c96d920a-9a48-4280-a046-532be1328177"}
 ```
 
@@ -112,16 +112,16 @@ Ada's laptop sends a reply. The server commits it, but the connection drops befo
 Ada
 
 ```text
-> POST g7 ae86e3fc-1645-4470-b7da-8fec295b0ef1 {"membershipID":"m2","parentID":"c96d920a-9a48-4280-a046-532be1328177","body":"Saturday at nine?"}
+> POST g7 ae86e3fc-1645-4470-b7da-8fec295b0ef1 {"parentID":"c96d920a-9a48-4280-a046-532be1328177","body":"Saturday at nine?"}
 < 201 {"id":"ae86e3fc-1645-4470-b7da-8fec295b0ef1"}
 ```
 
-After verifying her server, account and membership, she retries the identical request. The server returns the existing ID. There is one reply in the thread.
+After verifying her server and account, she retries the identical request. The server returns the existing ID. There is one reply in the thread.
 
 Ada
 
 ```text
-> POST g7 ae86e3fc-1645-4470-b7da-8fec295b0ef1 {"membershipID":"m2","parentID":"c96d920a-9a48-4280-a046-532be1328177","body":"Saturday at nine?"}
+> POST g7 ae86e3fc-1645-4470-b7da-8fec295b0ef1 {"parentID":"c96d920a-9a48-4280-a046-532be1328177","body":"Saturday at nine?"}
 < 200 {"id":"ae86e3fc-1645-4470-b7da-8fec295b0ef1"}
 ```
 
@@ -136,13 +136,13 @@ Ada
 
 ## 6. Pick up on another device
 
-The operator issues a separate session for Ada's phone. It repeats discovery, verifies account `u2` and lists the same membership `m2`. Ada opens the original article using its saved link.
+The operator issues a separate session for Ada's phone. It repeats discovery, verifies account `u2` and lists the same group. A new account starts with neither permission. Ada opens the original article using its saved link.
 
 Phone
 
 ```text
 > AUTH PHONE
-< 200 {"account":{"id":"u2","name":"Ada"},"canCreateGroups":false}
+< 200 {"account":{"id":"u2","name":"Ada"},"canCreateGroups":false,"canInvite":false}
 ```
 
 Phone
@@ -157,7 +157,7 @@ Her phone marks it read. This updates Ada's private history only.
 Phone
 
 ```text
-> READ g7 m2 c96d920a-9a48-4280-a046-532be1328177 true
+> READ g7 c96d920a-9a48-4280-a046-532be1328177 true
 < 204
 ```
 
@@ -173,7 +173,7 @@ Owner
 Owner
 
 ```text
-> POST g7 e35bced0-1c76-41dd-b768-049e644ffea8 {"membershipID":"m1","parentID":"ae86e3fc-1645-4470-b7da-8fec295b0ef1","body":"Nine is perfect. Meet at the gate."}
+> POST g7 e35bced0-1c76-41dd-b768-049e644ffea8 {"parentID":"ae86e3fc-1645-4470-b7da-8fec295b0ef1","body":"Nine is perfect. Meet at the gate."}
 < 201 {"id":"e35bced0-1c76-41dd-b768-049e644ffea8"}
 ```
 
@@ -195,83 +195,75 @@ Ada
 < 200 {"changes":[{"article":{"id":"e35bced0-1c76-41dd-b768-049e644ffea8","threadID":"c96d920a-9a48-4280-a046-532be1328177","parentID":"ae86e3fc-1645-4470-b7da-8fec295b0ef1","subject":"When should we meet?","author":{"id":"u1","name":"Nathan"},"publishedAt":"2026-12-13T18:04:00Z"},"reader":{"read":false}}],"cursor":"C4","more":false}
 ```
 
-## 7. Remove access
+## 7. Withdraw an invitation
 
-Nathan checks the active membership and removes it.
+Nathan issues a second invitation for a neighbor.
 
 Owner
 
 ```text
-> MEMBERS g7
-< 200 {"memberships":[{"id":"m1","role":"owner","account":{"id":"u1","name":"Nathan"},"expires":null},{"id":"m2","role":"writer","account":{"id":"u2","name":"Ada"},"expires":null}]}
+> INVITE
+< 201 {"id":"i2","invite":"SECOND","expires":"2026-12-15T18:00:00Z"}
 ```
 
+The neighbor cannot come. Nathan lists the pending invitations. Ada redeemed `i1`, so only `i2` appears. The list never shows a secret.
+
 Owner
 
 ```text
-> REMOVE g7 m2
+> INVITES
+< 200 {"invitations":[{"id":"i2","invitedBy":{"id":"u1","name":"Nathan"},"expires":"2026-12-15T18:00:00Z"}]}
+```
+
+He withdraws it. `SECOND` can no longer create an account.
+
+Owner
+
+```text
+> UNINVITE i2
 < 204
 ```
 
-Ada's laptop polls with its last good cursor. Her phone still has a saved link. Neither request reveals whether the group exists.
+## 8. Disable an account
+
+The operator disables Ada's account. This is a local action outside the protocol, so no exchange appears for it. Every session of the account stops working at once. There is no narrower way to remove a person from one group. This server is private, so Ada cannot read without an account either.
+
+Ada's laptop polls with its last good cursor. Her phone still has a saved link. Each request gets `401` and the server closes the connection.
 
 Ada
 
 ```text
 > SYNC g7 {"since":"C4"}
-< 404 {"error":"not_found"}
+< 401 {"error":"unauthorized"}
 ```
 
 Phone
 
 ```text
 > ARTICLE g7 c96d920a-9a48-4280-a046-532be1328177
-< 404 {"error":"not_found"}
+< 401 {"error":"unauthorized"}
 ```
 
-The account still works. A complete list confirms that Ada no longer has the group. Both readers discard the former membership's cached view. No server can erase a copy Ada exported earlier.
+Both readers stop authenticated work until Ada is enrolled again. Neither replays a queued write on its own. Her laptop keeps `C4` with its local index. No server can erase a copy Ada exported earlier.
+
+## 9. Return with a new session
+
+The operator re-enables the account and issues a new session for Ada's laptop. Re-enabling revives no old token. `ADA` and `PHONE` still get `401`. The laptop repeats discovery and verifies that the new session belongs to account `u2`.
 
 Ada
 
 ```text
-> GROUPS
-< 200 {"groups":[]}
+> AUTH ADA2
+< 200 {"account":{"id":"u2","name":"Ada"},"canCreateGroups":false,"canInvite":false}
 ```
 
-## 8. Rejoin with a new membership
-
-Nathan invites Ada back. Her phone redeems the new invitation using the same account. The result identifies the new grant immediately.
-
-Owner
-
-```text
-> INVITE g7 {"role":"writer"}
-< 201 {"id":"m3","role":"writer","invite":"SECOND","expires":"2026-12-15T18:00:00Z"}
-```
-
-Phone
-
-```text
-> JOIN {"invite":"SECOND"}
-< 200 {"account":{"id":"u2","name":"Ada"},"group":{"id":"g7","name":"local.garden","membershipID":"m3","role":"writer"}}
-```
-
-Now a laptop request sent under `m2` finally reaches the server. Ada is again a writer in `g7`. The saved `membershipID` lets the server reject the delayed publication. The reader keeps the draft private until Ada decides what to do with it.
-
-Ada
-
-```text
-> POST g7 4ba57ce9-1021-4ee3-831a-a4ea4af86845 {"membershipID":"m2","parentID":"e35bced0-1c76-41dd-b768-049e644ffea8","body":"I will bring extra pots."}
-< 409 {"error":"membership_changed"}
-```
-
-A probe with the old cursor now yields a reset. A reader starts a fresh snapshot under `m3`.
+The account kept its ID, articles, read flags and cursors. A cursor is bound to the server, account and group, so the laptop resumes from `C4`. Nothing changed in `g7` while Ada was away. The page is empty and the cursor stays the same.
 
 Ada
 
 ```text
 > SYNC g7 {"since":"C4"}
-< 409 {"error":"reset"}
+< 200 {"changes":[],"cursor":"C4","more":false}
 ```
 
-[Check the exchange offline](../conformance/README.md) · [Return to Draft 0.3](../README.md)
+[Check the exchange offline](../conformance/README.md) · [Return to Draft 0.4](../README.md)

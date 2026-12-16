@@ -1,10 +1,10 @@
 # Personal profiles
 
-With `profiles-1`, a person can share a short plain-text note called a *plan* and a picture. Read the [core definition](../../ietf/draft-borror-nntp3-03.md) and [HTTPS mapping](../transports/https.md). An implementation without this extension can still display an article's original author and initials.
+With `profiles-1`, a person can share a short plain-text note called a *plan* and a picture. Read the [core definition](../../ietf/draft-borror-nntp3-05.md) and [HTTPS mapping](../transports/https.md). An implementation without this extension can still display an article's original author and initials.
 
 ## A complete exchange
 
-Use a verified, authenticated connection advertising `profiles-1`. Here Ada sets a plan on a private server. The note belongs to her account. A second local member can look it up using Ada's author ID in `g7`.
+Use a verified, authenticated connection advertising `profiles-1`. Here Ada sets a plan on a private server. The note belongs to her account. Any other account on the server can look it up using Ada's author ID in `g7`.
 
 ```text
 > FINGER
@@ -17,7 +17,7 @@ Use a verified, authenticated connection advertising `profiles-1`. Here Ada sets
 < 200 {"id":"u2","name":"Ada","revision":2,"redistribute":false}
 ```
 
-`FINGER` alone always refers to the authenticated account. There is no directory or display-name query. The two arguments are a local group ID and the local author ID. Check both memberships for a local lookup. After either person loses access, return `404 not_found`. For an imported author require a visible article in the group and a verified profile for that author.
+`FINGER` alone always refers to the authenticated account. There is no directory or display-name query. The two arguments are a local group ID and the author ID as shown on articles in that group. For a local account the group must exist and the account must be enabled. Otherwise return `404 not_found`. Nothing else is checked. For an imported author require a visible article in the group and a verified profile for that author. On a public server an [anonymous reader](../reader/access.md#read-without-an-account) can send `FINGER g u` and receives only a profile whose `redistribute` is true. Any other profile gets `404 not_found`, the same as an unknown one.
 
 ## Replace a profile
 
@@ -34,6 +34,6 @@ Even on a public server, profiles stay local by default. For this replacement on
 < 200 {"id":"u2","name":"Ada","originServerID":"alpha","revision":1,"redistribute":true,"plan":"Collecting seeds."}
 ```
 
-Explain that the note and image, including metadata, may travel with every public group the author posts to now or later. Reuse can link aliases across groups. Omitting consent on a later replacement or issuing `PLAN {}` withdraws sharing. Private servers reject the consent field. Peers never see a local-only revision or account ID. See [how peers refresh profiles](../federation/README.md#profiles).
+Explain that the note and image, including metadata, may travel with every public group the author posts to now or later. Anyone who can reach the server can then read them without an account. Reuse can link aliases across groups. Omitting consent on a later replacement or issuing `PLAN {}` withdraws sharing. Private servers reject the consent field. Peers never see a local-only revision or account ID. See [how peers refresh profiles](../federation/README.md#profiles).
 
-Refresh a profile when opening it. Resolve remote profiles from the local server. Bind any cache to the active server and account, group, membership and author ID. Retire cached views on loss of access. Fall back to the article's stored attribution when the profile is unavailable.
+Refresh a profile when opening it. Resolve remote profiles from the local server. Bind any cache to the active server and account, group and author ID. Retire cached views on loss of access. Fall back to the article's stored attribution when the profile is unavailable.
